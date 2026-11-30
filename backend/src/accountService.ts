@@ -8,6 +8,7 @@
 import type { Server } from 'socket.io';
 import db from './db.js';
 import { removeLocalUpload } from './uploads.js';
+import { removePreviewFile } from './duosync.js';
 import persistence from './persistence.js';
 
 // Drop every live socket of a user (after deactivate/delete) so open tabs stop working.
@@ -29,9 +30,9 @@ export function reactivateUser(userId: string): void {
 
 // Permanently remove a user and everything that belongs to them.
 export function deleteUserPermanently(userId: string): boolean {
-  // Take the hidden private-space identity (and its gallery, chats, posts) with it.
-  const shadow = db.prepare('SELECT shadow_id s FROM private_spaces WHERE owner_id = ?').get(userId) as { s: string } | undefined;
-  if (shadow?.s) deleteUserPermanently(shadow.s);
+  // (DuoSync links, their activity history and any retained previews are removed with the user by ON DELETE CASCADE;
+  // the preview files are erased here so no deleted-content copy outlives the account.)
+  for (const r of db.prepare('SELECT a.media_file f FROM duosync_activity a JOIN duosync_links l ON l.id = a.link_id WHERE (l.user_a = ? OR l.user_b = ?) AND a.media_file IS NOT NULL').all(userId, userId) as { f: string }[]) removePreviewFile(r.f);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as Record<string, string | null> | undefined;
   if (!user) return false;
 

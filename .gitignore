@@ -10,5 +10,6 @@ __pycache__/
 
 .env
 !.env.example
+backend/duosync-private/
 
 backend/uploads/

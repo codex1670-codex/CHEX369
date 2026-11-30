@@ -1292,7 +1292,6 @@ pre, table { max-width: 100%; overflow-x: auto; }
 /* ---- live camera ---- */
 .cam-overlay { position: fixed; inset: 0; z-index: 10050; background: #000; display: flex; flex-direction: column; color: #fff; touch-action: manipulation; }
 .cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-.cam-video.mirror { transform: scaleX(-1); }
 .cam-top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px; background: linear-gradient(rgba(0,0,0,.55), transparent); }
 .cam-btn { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-size: 18px; color: #fff; background: rgba(255,255,255,.18);}
 .cam-rec { display: flex; align-items: center; gap: 8px; font-weight: 800; font-variant-numeric: tabular-nums; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.5); }
@@ -1504,3 +1503,31 @@ button.ps-badge { border: 0; cursor: pointer; font-family: inherit; }
 .cf-chip.on { border-color: #26e0c9; background: rgba(38,224,201,.22); }
 .cf-note { font-size: 12px; margin: 0 4px 8px; opacity: .85; }
 .cf-note.warn { color: #ffd27a; }
+
+/* ---- CHEX Gallery + camera smoothness ---- */
+.gal-page { padding-bottom: 90px; }
+.gal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 10px; }
+@media (min-width: 700px) { .gal-grid { grid-template-columns: repeat(5, 1fr); } }
+.gal-cell { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: #0b0b14; overflow: hidden; cursor: pointer; border-radius: 4px; contain: content; }
+.gal-cell img, .gal-cell video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-badge { position: absolute; right: 6px; bottom: 6px; font-size: 12px; color: #fff; background: rgba(0,0,0,.55); border-radius: 999px; padding: 2px 7px; }
+.gal-empty { text-align: center; padding: 48px 12px; opacity: .85; display: grid; gap: 10px; justify-items: center; font-size: 15px; }
+.gal-empty > div { font-size: 44px; }
+.gal-view { position: fixed; inset: 0; z-index: 10060; background: #000; display: flex; align-items: center; justify-content: center; }
+.gal-view img, .gal-view video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.gal-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px; color: #fff; font-size: 13px; background: linear-gradient(rgba(0,0,0,.6), transparent); }
+.gal-bar span { flex: 1; text-align: center; }
+
+/* Camera open: the app underneath is hidden (not painted, not animating) so the live view stays smooth. */
+body.cam-open #root { visibility: hidden; }
+body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; }
+.cam-overlay { contain: layout paint; isolation: isolate; }
+.cam-video { transform: translateZ(0); backface-visibility: hidden; will-change: transform; }
+.cam-saved { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 3; background: rgba(0,0,0,.65); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 13px; pointer-events: none; }
+
+/* Home logo: long-press it to call the AI pet back */
+.home-logo { display: inline-flex; align-items: center; gap: 9px; margin: 2px 0 12px; padding: 4px 12px 4px 4px; border: 0; border-radius: 999px; background: transparent; color: inherit;
+  font: 800 19px/1 inherit; letter-spacing: .06em; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.home-logo img { width: 34px; height: 34px; border-radius: 50%; filter: drop-shadow(0 0 6px rgba(70,150,255,.5)); pointer-events: none; }
+.home-logo:active { transform: scale(.96); }
+.home-logo:focus-visible { outline: 2px solid var(--violet-bright, #6f95ff); outline-offset: 2px; }

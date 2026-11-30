@@ -1,7 +1,7 @@
 // Durable storage on hosts with a throw-away disk (Render free/starter without a disk).
 //
-// The app's data model is SQLite (≈490 relational queries). Instead of rewriting all of it,
-// this module keeps the SQLite file — and every uploaded photo/video — safe in MongoDB
+// The app's data model is SQLite (â‰ˆ490 relational queries). Instead of rewriting all of it,
+// this module keeps the SQLite file â€” and every uploaded photo/video â€” safe in MongoDB
 // (GridFS) so accounts survive restarts, sleeps and redeploys:
 //
 //   boot      : if there is no local database, download the newest valid snapshot from MongoDB
@@ -126,6 +126,13 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
     return norm;
   };
 
+  // Legacy Private Space uploads must never be synced or restored publicly.
+  const isLegacyPrivateRel = (rel) => {
+    if (typeof rel !== 'string') return false;
+    const normalized = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+    return normalized.split('/')[0]?.toLowerCase() === 'private';
+  };
+
   async function connect() {
     if (store) return store;
     store = storeFactory ? await storeFactory() : await createMongoStore(uri);
@@ -145,43 +152,36 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
       result = 'empty';
       for (let i = 0; i < count && result !== 'restored'; i++) {
         const tmp = dbPath + '.restore';
+        let t;
         try {
           const rs = await store.get(DB_FILE, i);
           await pipeline(rs, zlib.createGunzip(), fs.createWriteStream(tmp));
 
           const { default: Database } = await import('better-sqlite3');
-          const t = new Database(tmp, { readonly: true });
-
-          let ok;
-          try {
-            ok = t.pragma('quick_check', { simple: true }) === 'ok';
-          } finally {
-            t.close();
-          }
-
+          t = new Database(tmp, { readonly: true });
+          const ok = t.pragma('quick_check', { simple: true }) === 'ok';
           if (!ok) throw new Error('quick_check failed');
 
-          for (const ext of ['-wal', '-shm']) {
-            fs.rmSync(dbPath + ext, { force: true });
-          }
+          t.close();
+          t = null;
 
+          for (const ext of ['-wal', '-shm']) fs.rmSync(dbPath + ext, { force: true });
           fs.renameSync(tmp, dbPath);
           result = 'restored';
           log(`database restored from MongoDB (snapshot #${i === 0 ? 'latest' : i + 1})`);
         } catch (err) {
+          try { t?.close(); } catch {}
           warn(`snapshot #${i + 1} unusable: ${err.message}`);
-
           try {
             fs.rmSync(tmp, { force: true });
           } catch (cleanupErr) {
-            warn(`temporary restore cleanup failed: ${cleanupErr.message}`);
+            warn(`could not remove temporary restore file: ${cleanupErr.message}`);
           }
-        }
-      }
+        }      }
       if (count > 0 && result !== 'restored') {
         throw new Error('MongoDB has saved snapshots but none could be restored. Refusing to start with an empty database.');
       }
-      if (result === 'empty') log('no snapshot in MongoDB yet — starting a fresh database');
+      if (result === 'empty') log('no snapshot in MongoDB yet â€” starting a fresh database');
     }
     await store.takeLease(INSTANCE);
     return result;
@@ -236,7 +236,11 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
     for (const e of entries) {
       const rel = base ? `${base}/${e.name}` : e.name;
-      if (e.isDirectory()) out.push(...walk(path.join(dir, e.name), rel));
+      if (e.isDirectory()) {
+        if (!(base === '' && e.name.toLowerCase() === 'private')) {
+          out.push(...walk(path.join(dir, e.name), rel));
+        }
+      }
       else if (e.isFile() && !e.name.endsWith('.tmp') && !e.name.startsWith('.')) out.push(rel);
     }
     return out;
@@ -250,6 +254,7 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
       pendingRemoval.delete(rel);
     }
     for (const rel of walk(uploadsRoot)) {
+      if (isLegacyPrivateRel(rel)) continue;
       const full = path.join(uploadsRoot, rel);
       let st;
       try { st = fs.statSync(full); } catch { continue; }
@@ -268,7 +273,7 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
       try {
         if (!(await store.checkLease(INSTANCE))) {
           stopped = true;
-          warn('another instance took over — this one stops writing to MongoDB');
+          warn('another instance took over â€” this one stops writing to MongoDB');
           return;
         }
         await snapshotDatabase(force);
@@ -284,7 +289,7 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
   // On-demand download of an upload that's missing locally (e.g. after a redeploy).
   async function ensureLocalUpload(relIn) {
     const rel = safeRel(relIn);
-    if (!enabled || !store || !uploadsRoot || !rel) return false;
+    if (!enabled || !store || !uploadsRoot || !rel || isLegacyPrivateRel(rel)) return false;
     const full = path.join(uploadsRoot, rel);
     if (!full.startsWith(uploadsRoot + path.sep)) return false;
     if (fs.existsSync(full)) return true;
@@ -323,7 +328,7 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
         await runCycle(true); // make sure the first snapshot exists right away
         timer = setInterval(() => runCycle(), SYNC_MS);
         timer.unref?.();
-        log(`sync on — saving to MongoDB every ${SYNC_MS / 1000}s when something changed`);
+        log(`sync on â€” saving to MongoDB every ${SYNC_MS / 1000}s when something changed`);
       })();
     },
 
@@ -353,6 +358,14 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
     // Express middleware: put before express.static('/uploads').
     uploadsMiddleware() {
       return async (req, res, next) => {
+        let requestedPath;
+        try {
+          requestedPath = decodeURIComponent(req.path);
+        } catch {
+          return res.sendStatus(404);
+        }
+
+        if (isLegacyPrivateRel(requestedPath)) return res.sendStatus(404);
         if (!enabled || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
         try { await ensureLocalUpload(decodeURIComponent(req.path)); } catch { /* fall through to 404 */ }
         next();

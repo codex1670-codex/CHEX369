@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { connectSocket } from '../socket.js';
 import { useLive } from '../live.js';
-import { api } from '../api.js';
+import { api, inDuoSync } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
 
 const VERB = {
@@ -26,7 +26,8 @@ export default function Notifications({ onOpenProfile, onOpenGameInvite }) {
   const load = async () => {
     const res = await api.notifications();
     setItems(res.notifications);
-    if ((res.unreadOther ?? res.unreadCount) > 0) { await api.markAllNotificationsRead('other'); window.dispatchEvent(new Event('chex:refresh-counts')); }
+    if (!inDuoSync() && (res.unreadOther ?? res.unreadCount) > 0) {   // a DuoSync view never marks the owner's notifications as read
+      await api.markAllNotificationsRead('other'); window.dispatchEvent(new Event('chex:refresh-counts')); }
   };
   useEffect(() => { load(); }, []);
   useLive(['users'], () => { load().catch(() => {}); }); // a switched-off / restored account updates the list at once

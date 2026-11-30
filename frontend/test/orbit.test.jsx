@@ -124,7 +124,7 @@ describe('<Orbit> (flat fallback)', () => {
     const { navigate } = setup();
     fireEvent.click(screen.getByRole('button', { name: /^Gallery\./ }));
     fireEvent.click(screen.getByRole('button', { name: /Open Gallery/ }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('profile', 'me'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('gallery', undefined));
   });
   it('CHEX AI opens the chat panel instead of a page', async () => {
     const got = vi.fn(); window.addEventListener('chex:ai-open', () => got());
@@ -136,8 +136,9 @@ describe('<Orbit> (flat fallback)', () => {
   });
   it('satellite cards navigate', async () => {
     const { navigate } = setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Games' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('games'));
+    fireEvent.click(screen.getByRole('button', { name: /^Games\./ }));
+    fireEvent.click(screen.getByRole('button', { name: /Open Games/ }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('games', undefined));
   });
   it('Escape collapses the workspace first, then closes Orbit', async () => {
     const { onClose } = setup();
@@ -162,6 +163,6 @@ describe('<Orbit> (flat fallback)', () => {
     setup();
     const root = screen.getByRole('dialog');
     expect(root.className).toContain('ob-flat'); expect(root.className).toContain('ob-still');
-    expect(screen.getByRole('button', { name: /3D/ }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '3D', exact: true }).disabled).toBe(true);
   });
 });

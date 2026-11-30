@@ -12,18 +12,47 @@ export function setTokens(tokens) {
   else localStorage.removeItem('nexa_refresh');
 }
 
-// Private space: while it is open every request (and the realtime socket) acts as the hidden second
-// profile, using its own short-lived token. Nothing here ever touches the normal session.
-let privateToken = null;
-export function setPrivateSession(token) { privateToken = token || null; }
-export const inPrivateSpace = () => !!privateToken;
-export function getAccessToken() { return privateToken || accessToken; }
+// DuoSync: while a partner's account is open, every request (and the realtime socket) acts as that account using a
+// short-lived VIEW token (chats are view-only; the server enforces it). Nothing here touches the normal session, and
+// DuoSync's own management calls always use the person's real login ({ real: true }).
+let duoSyncToken = null;
+export function setDuoSyncSession(token) { duoSyncToken = token || null; }
+export const inDuoSync = () => !!duoSyncToken;
+export function getAccessToken() { return duoSyncToken || accessToken; }
 export function getStoredRefreshToken() { return localStorage.getItem('nexa_refresh'); }
 export function onAuthFailure(fn) { onAuthLost = fn; }
 
-async function request(path, { method = 'GET', body, retry = true } = {}) {
+// In-flight GET dedupe: if the same GET is already on its way (feed load + a live refresh, two components asking for
+// the same list), everyone shares ONE network call. Each caller still gets its own copy of the data, so a component
+// that edits what it received can't change what another one got. Only GETs, and only while in flight (no stale cache).
+const inflight = new Map();
+const cloneData = (d) => (typeof structuredClone === 'function' ? structuredClone(d) : JSON.parse(JSON.stringify(d)));
+export function inflightGetCount() { return inflight.size; }
+
+function request(path, opts = {}) {
+  const { method = 'GET', body, real = false } = opts;
+  if (method !== 'GET' || body) return doRequest(path, opts);
+  const key = `${real ? 'real' : 'view'}|${real ? accessToken : (duoSyncToken || accessToken)}|${path}`;
+  const running = inflight.get(key);
+  if (running) {
+    // A pristine snapshot is taken the instant the response lands (before ANY caller can touch it).
+    running.followers += 1;
+    return running.promise.then(() => cloneData(running.snapshot));
+  }
+  const entry = { followers: 0, snapshot: null };
+  entry.promise = doRequest(path, opts).then((data) => {
+    if (entry.followers) entry.snapshot = cloneData(data);
+    return data;
+  });
+  inflight.set(key, entry);
+  const clear = () => { if (inflight.get(key) === entry) inflight.delete(key); };
+  entry.promise.then(clear, clear);
+  return entry.promise;
+}
+
+async function doRequest(path, { method = 'GET', body, retry = true, real = false } = {}) {
   const headers = { 'Content-Type': 'application/json', 'X-Client-Id': CLIENT_ID };
-  const tokenUsed = privateToken || accessToken;
+  const tokenUsed = real ? accessToken : (duoSyncToken || accessToken);
   if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
 
   const res = await fetch(BASE + path, {
@@ -32,11 +61,11 @@ async function request(path, { method = 'GET', body, retry = true } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  // The private session ended (12 h) — lock the space instead of touching the normal login.
-  if (res.status === 401 && privateToken && tokenUsed === privateToken) { window.dispatchEvent(new Event('chex:private-expired')); }
+  // The DuoSync view ended (disconnected, expired, or the partner left) — close it instead of touching the normal login.
+  if (res.status === 401 && duoSyncToken && tokenUsed === duoSyncToken) { window.dispatchEvent(new Event('chex:duosync-expired')); }
   else if (res.status === 401 && retry && getStoredRefreshToken()) {
     const refreshed = await tryRefresh();
-    if (refreshed) return request(path, { method, body, retry: false });
+    if (refreshed) return doRequest(path, { method, body, retry: false, real });
     onAuthLost();
   }
 
@@ -53,7 +82,7 @@ async function request(path, { method = 'GET', body, retry = true } = {}) {
 
 // Used by the realtime socket: returns a fresh access token (refreshing if needed) or null.
 export async function ensureFreshAccessToken() {
-  if (privateToken) return null;
+  if (duoSyncToken) return null;
   if (await tryRefresh()) return accessToken;
   return null;
 }
@@ -79,12 +108,12 @@ async function tryRefresh() {
 // behavior as the JSON path above.
 async function requestForm(path, formData, { retry = true, method = 'POST' } = {}) {
   const headers = { 'X-Client-Id': CLIENT_ID };
-  const tokenUsed = privateToken || accessToken;
+  const tokenUsed = real ? accessToken : (duoSyncToken || accessToken);
   if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
 
   const res = await fetch(BASE + path, { method, headers, body: formData });
 
-  if (res.status === 401 && privateToken && tokenUsed === privateToken) { window.dispatchEvent(new Event('chex:private-expired')); }
+  if (res.status === 401 && duoSyncToken && tokenUsed === duoSyncToken) { window.dispatchEvent(new Event('chex:duosync-expired')); }
   else if (res.status === 401 && retry && getStoredRefreshToken()) {
     const refreshed = await tryRefresh();
     if (refreshed) return requestForm(path, formData, { retry: false, method });
@@ -103,12 +132,13 @@ async function requestForm(path, formData, { retry = true, method = 'POST' } = {
 }
 
 // Authenticated binary download (private scan models can't be used as a plain <img>/<a> URL).
-async function requestBlob(path, { retry = true } = {}) {
+async function requestBlob(path, { retry = true, real = false } = {}) {
   const headers = { 'X-Client-Id': CLIENT_ID };
-  const tokenUsed = privateToken || accessToken;
+  const tokenUsed = real ? accessToken : (duoSyncToken || accessToken);
   if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
   const res = await fetch(BASE + path, { headers });
-  if (res.status === 401 && retry && getStoredRefreshToken() && (await tryRefresh())) return requestBlob(path, { retry: false });
+  if (res.status === 401 && duoSyncToken && tokenUsed === duoSyncToken) window.dispatchEvent(new Event('chex:duosync-expired'));
+  else if (res.status === 401 && retry && getStoredRefreshToken() && (await tryRefresh())) return requestBlob(path, { retry: false, real });
   if (!res.ok) { let d = {}; try { d = await res.json(); } catch { /* not json */ } const e = new Error(d?.error?.message || 'Download failed.'); e.code = d?.error?.code; e.status = res.status; throw e; }
   return res.blob();
 }
@@ -150,7 +180,7 @@ function requestFormProgress(path, formData, onProgress, { retry = true } = {}) 
 // Honours AbortSignal, refreshes an expired login once, and throws the server's plain-language error for non-200 replies.
 async function streamSse(path, body, onEvent, { signal, retry = true } = {}) {
   const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Client-Id': CLIENT_ID };
-  const tokenUsed = privateToken || accessToken;
+  const tokenUsed = real ? accessToken : (duoSyncToken || accessToken);
   if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
   const res = await fetch(BASE + path, { method: 'POST', headers, body: JSON.stringify(body), signal });
   if (res.status === 401 && retry && getStoredRefreshToken()) {
@@ -281,19 +311,17 @@ export const api = {
   getStory: (id) => request(`/stories/${id}`),
   storyViewers: (id) => request(`/stories/${id}/viewers`),
   deleteStory: (id) => request(`/stories/${id}`, { method: 'DELETE' }),
-  // Private space (hidden second profile + gallery)
-  privateStatus: () => request('/private/status'),
-  privateSetup: (body) => request('/private/setup', { method: 'POST', body }),
-  privateEnter: (password) => request('/private/enter', { method: 'POST', body: { password } }),
-  privatePassword: (current, next) => request('/private/password', { method: 'POST', body: { current, next } }),
-  privateGallery: () => request('/private/gallery'),
-  privateGalleryUpload: (file) => requestForm('/private/gallery/upload', mediaForm(file, {})),
-  privateGallerySave: (body) => request('/private/gallery/save', { method: 'POST', body }),
-  privateGalleryDelete: (id) => request(`/private/gallery/${id}`, { method: 'DELETE' }),
-  // Chats moved to the second space (same username there, different display name)
-  privateMoveChat: (conversationId, displayName) => request('/private/chat/move', { method: 'POST', body: { conversationId, displayName } }),
-  privateRenameChat: (conversationId, displayName) => request(`/private/chat/${conversationId}`, { method: 'PATCH', body: { displayName } }),
-  privateMoveBack: (conversationId) => request(`/private/chat/${conversationId}`, { method: 'DELETE' }),
+  // DuoSync (link two accounts; both consent; chats view-only). Always the person's REAL login.
+  duoStatus: () => request('/duosync/status', { real: true }),
+  duoCreateCode: (consent) => request('/duosync/code', { method: 'POST', body: { consent }, real: true }),
+  duoCancelCode: () => request('/duosync/code', { method: 'DELETE', real: true }),
+  duoConnect: (code, consent) => request('/duosync/connect', { method: 'POST', body: { code, consent }, real: true }),
+  duoAccept: (consent) => request('/duosync/accept', { method: 'POST', body: { consent }, real: true }),
+  duoDecline: () => request('/duosync/decline', { method: 'POST', real: true }),
+  duoDisconnect: () => request('/duosync/link', { method: 'DELETE', real: true }),
+  duoSession: () => request('/duosync/session', { method: 'POST', real: true }),
+  duoActivity: (before) => request(`/duosync/activity${before ? `?before=${encodeURIComponent(before)}` : ''}`, { real: true }),
+  duoActivityMedia: (id) => requestBlob(`/duosync/activity/${encodeURIComponent(id)}/media`, { real: true }),
   likeStory: (id) => request(`/stories/${id}/like`, { method: 'POST' }),
   unlikeStory: (id) => request(`/stories/${id}/like`, { method: 'DELETE' }),
 

@@ -10,7 +10,7 @@ export default function PostGrid({ posts, onOpen }) {
           {p.mediaUrl && p.model3d ? (
             <span className="sim-thumb-wrap" style={{ display: 'block', width: '100%', height: '100%', background: p.model3d.bg }}><img className="sim-thumb" src={p.mediaUrl} alt="" draggable={false} /></span>
           ) : p.mediaUrl ? (
-            <EditedMedia src={p.mediaUrl} type={p.mediaType === 'video' ? 'video' : 'image'} edits={p.edits} muted loop={false} fit="cover" style={{ width: '100%', height: '100%', pointerEvents: 'none' }} />
+            <EditedMedia src={p.mediaUrl} type={p.mediaType === 'video' ? 'video' : 'image'} edits={p.edits} muted loop={false} lazy fit="cover" style={{ width: '100%', height: '100%', pointerEvents: 'none' }} />
           ) : (
             <span className="pg-text">{p.caption}</span>
           )}

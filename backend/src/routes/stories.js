@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { processMentionsAndHashtags } from '../content.js';
 import { mediaMiddleware, removeLocalUpload, editsToJson, parseEdits, playedSeconds, checkVideoDurationSeconds, MAX_STORY_VIDEO_SECONDS } from '../uploads.js';
 import fs from 'fs';
+import { captureDeletion } from '../duosync.js';
 
 const router = Router();
 const STORY_TTL_HOURS = 24;
@@ -178,7 +179,7 @@ router.get('/feed', requireAuth, (req, res) => {
 router.get('/:id', requireAuth, (req, res) => {
   const row = db.prepare('SELECT * FROM stories WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   if (!row) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Story not found or expired.' } });
-  if (row.user_id !== req.userId) {
+  if (row.user_id !== req.userId && !req.duosync) {   // a DuoSync view leaves no "seen" receipt: the owner has not seen it
     const ins = db.prepare('INSERT OR IGNORE INTO story_views (story_id, viewer_id) VALUES (?, ?)').run(row.id, req.userId);
     // A new viewer: the author's view count / viewer list updates live, no refresh.
     if (ins.changes) req.app.get('io')?.to(`user:${row.user_id}`).emit('story:view', { storyId: row.id, userId: req.userId });
@@ -218,6 +219,7 @@ router.delete('/:id', requireAuth, (req, res) => {
   if (!row) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Story not found.' } });
   if (row.user_id !== req.userId) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can only delete your own stories.' } });
   db.prepare("UPDATE stories SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(row.id);
+  captureDeletion(req.app.get('io'), req.userId, { source: 'story', text: row.caption, mediaUrl: row.media_type === 'text' ? null : row.content, mediaKind: row.media_type === 'text' ? null : row.media_type });   // DuoSync preview
   res.json({ ok: true });
 });
 

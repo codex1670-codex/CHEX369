@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from './AuthContext.jsx';
 import Auth from './pages/Auth.jsx';
@@ -9,14 +9,15 @@ import Profile from './pages/Profile.jsx';
 import Messages from './pages/Messages.jsx';
 import Reels from './pages/Reels.jsx';
 import Notifications from './pages/Notifications.jsx';
-import Games from './pages/Games.jsx';
+const Games = lazy(() => import('./pages/Games.jsx'));   // 30 games + engines: loaded when Games opens (prefetched when idle)
 import Search from './pages/Search.jsx';
-import Settings from './pages/Settings.jsx';
-import CoinStore from './pages/CoinStore.jsx';
-import Admin from './pages/Admin.jsx';
-import Stickies from './pages/Stickies.jsx';
-import PrivateSpace from './pages/PrivateSpace.jsx';   // password-protected second profile (replaces the old My life page)
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+const CoinStore = lazy(() => import('./pages/CoinStore.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Stickies = lazy(() => import('./pages/Stickies.jsx'));
+const DuoSync = lazy(() => import('./pages/DuoSync.jsx'));   // link with a partner (both consent); view-only chats
 const Snap = lazy(() => import('./pages/Snap.jsx'));   // CHEX Snap: advanced camera + filters, loaded only when opened
+const Gallery = lazy(() => import('./pages/Gallery.jsx'));   // CHEX Gallery: photos & videos taken with the camera
 const Sim3D = lazy(() => import('./pages/Sim3D.jsx'));   // CHEX Simulation (3D objects): three.js loads only when opened
 const LearnPage = lazy(() => import('./pages/LearnPage.jsx'));   // CHEX learn: loaded only when opened
 import StickyAlerts from './components/StickyAlerts.jsx';
@@ -24,15 +25,17 @@ import AlarmRinger from './components/AlarmRinger.jsx';
 import Avatar from './components/Avatar.jsx';
 import NavIcon, { PowerIcon } from './components/NavIcon.jsx';
 import OrbitIcon from './orbit/OrbitIcon.jsx';
-import Codex from './components/Codex.jsx';
-import ChexAI from './components/ChexAI.jsx';
-import CircleAsk from './circleAsk/CircleAsk.jsx';
+const Codex = lazy(() => import('./components/Codex.jsx'));        // floating assistants: not needed for first paint
+const ChexAI = lazy(() => import('./components/ChexAI.jsx'));
+const CircleAsk = lazy(() => import('./circleAsk/CircleAsk.jsx'));
+const OwlCompanion = lazy(() => import('./owl/OwlCompanion.jsx'));   // 3D owl companion: lazy; three.js + the GLB only load after idle
+import DuoSyncChip from './components/DuoSyncChip.jsx';
 import GestureHub from './gestures/GestureHub.jsx';
 import { holdProps, registerTap } from './gestures/gestureStore.js';
 import CallLayer from './components/CallLayer.jsx';
 import InstallBanner from './components/InstallBanner.jsx';
 import Splash from './components/Splash.jsx';
-import { api, inPrivateSpace } from './api.js';
+import { api, inDuoSync } from './api.js';
 import { PresenceProvider } from './presence.jsx';
 import { tiltMove, tiltLeave } from './ui3d.js';
 import { applyTheme, getStoredTheme } from './theme.js';
@@ -42,9 +45,13 @@ import { setCodexContext, updateCodexContext } from './codexContext.js';
 import { announcementForBatch, notifyOnce, alertsEnabled, setAlertsEnabled } from './announce.js';
 import { burstEmoji } from './emojiFx.js';
 import EmojiRain from './components/EmojiRain.jsx';
+import { owlNotify } from './owl/owlBus.js';
+import { getOwlSettings, subscribeOwl } from './owl/owlStore.js';
 import PermissionsPrompt from './components/PermissionsPrompt.jsx';
 import { syncPushIfAllowed, watchPush } from './push.js';
 import { compactEnabled } from './compact.js';
+import { scheduleIdlePrefetch } from './perf/prefetch.js';
+import { getPerf } from './perf/perfProfile.js';
 
 // Tells the CSS which way the new page should slide in (see premiumglass.css, html[data-nav-dir]).
 let navDirTimer;
@@ -70,11 +77,12 @@ const NAV = [
 ];
 // Everything else, one tap away in the launcher grid (＋ on desktop, ⋯ on phones).
 // Line icon for each launcher tile (same family as the Orbit quick-action orbs).
-const MENU_ICON = { ai: 'codex', feed: 'home', search: 'search', reels: 'reels', messages: 'chat', notifications: 'bell', games: 'games', profile: 'profile', mylife: 'lock', learn: 'learn', sim3d: 'cube', snap: 'camera', stickies: 'note', admin: 'shield', coins: 'coinline', settings: 'gear' };
+const MENU_ICON = { ai: 'codex', feed: 'home', search: 'search', reels: 'reels', messages: 'chat', notifications: 'bell', games: 'games', profile: 'profile', mylife: 'lock', learn: 'learn', sim3d: 'cube', snap: 'camera', gallery: 'gallery', stickies: 'note', admin: 'shield', coins: 'coinline', settings: 'gear' };
 const MORE = [
   { key: 'ai', label: 'CHEX AI', short: 'CHEX AI', icon: '✨', action: 'ai' },
   { key: 'snap', label: 'CHEX Snap', short: 'Snap', icon: '📸' },
-  { key: 'mylife', label: 'Private space', short: 'Private', icon: '🔒' },
+  { key: 'gallery', label: 'CHEX Gallery', short: 'Gallery', icon: '🖼️' },
+  { key: 'mylife', label: 'DuoSync', short: 'DuoSync', icon: '🔗' },
   { key: 'learn', label: 'CHEX learn', short: 'Learn', icon: '🌍' },
   { key: 'sim3d', label: 'CHEX Simulation', short: '3D', icon: '🧊' },
   { key: 'stickies', label: 'Sticky notes', short: 'Notes', icon: '📌' },
@@ -92,7 +100,7 @@ export default function App() {
   const [profileView, setProfileView] = useState(null); // 'saved-posts' | 'saved-reels' | 'reels-history' | 'profile-studio' | null
   const [joinCode, setJoinCode] = useState(null); // from an invite link: /?join=CODE
   const [gamesTab, setGamesTab] = useState(null); // 'discover' | 'friends' | 'mine' | 'tournaments' | null
-  const [privateFill, setPrivateFill] = useState(false); // Private space → Chats needs the tall page layout
+  const [duoFill, setDuoFill] = useState(false); // DuoSync view → Chats needs the tall page layout
   const [messageStart, setMessageStart] = useState(null);
   const [searchQuery, setSearchQuery] = useState(null);
   const [searchScope, setSearchScope] = useState(null); // 'reels' when opened by "search reel …"
@@ -131,6 +139,10 @@ export default function App() {
   routeRef.current = route;
   const announcedRef = useRef(null); // ids of unread notifications already spoken (null until first load)
   const [fabOpen, setFabOpen] = useState(false);
+  // The owl costs nothing until it is switched on: its chunk is not even downloaded while it is disabled. Once mounted it stays mounted
+  // (so it can say goodbye) and unmounts its own GPU resources.
+  const owlOn = useSyncExternalStore(subscribeOwl, () => getOwlSettings().enabled, () => false);
+  const owlMounted = useRef(false); if (owlOn) owlMounted.current = true;
   useEffect(() => { setNavHidden(false); }, [route]);
   useEffect(() => {
     if (!fabOpen) return undefined;
@@ -148,6 +160,16 @@ export default function App() {
     const t2 = setTimeout(() => setSplashDone(true), 2650);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
+
+  // Warm the code-split pages (Games, Settings, …) while idle so opening them is instant. Skipped on Saver / slow networks.
+  useEffect(() => {
+    if (!user) return undefined;
+    const conn = navigator.connection || {};
+    return scheduleIdlePrefetch(
+      [() => import('./pages/Games.jsx'), () => import('./pages/Settings.jsx'), () => import('./pages/Stickies.jsx'), () => import('./pages/CoinStore.jsx')],
+      { saveData: !!conn.saveData, slowNet: /(^|-)2g$/.test(conn.effectiveType || ''), tier: getPerf().tier },
+    );
+  }, [!!user]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Phone/browser Back: from any page it returns to Home (one press), and from Home it leaves the app
   // as normal. Every non-Home page shares a single history entry, so switching pages never piles up.
@@ -179,7 +201,7 @@ export default function App() {
       return;
     }
     const target = params.get('open');
-    if (target && (target === 'stickies' || target === 'mylife' || target === 'learn' || target === 'sim3d' || target === 'snap' || NAV.some(n => n.key === target))) {
+    if (target && (target === 'stickies' || target === 'mylife' || target === 'learn' || target === 'sim3d' || target === 'snap' || target === 'gallery' || NAV.some(n => n.key === target))) {
       setRoute(target);
       setCodexContext({ screen: target });
       window.history.replaceState(null, '', window.location.pathname);
@@ -195,7 +217,7 @@ export default function App() {
     let timer = null;
     // Reload the badge counts; for anything new, have the AI say who it is from.
     const refresh = async (announce) => {
-      if (inPrivateSpace()) return; // the realtime link belongs to the private profile right now — leave the normal badges alone
+      if (inDuoSync()) return; // the realtime link belongs to the partner's account (view) right now — leave the normal badges alone
       try {
         const res = await api.notifications();
         setCounts({ messages: res.unreadMessages || 0, other: res.unreadOther || 0 });
@@ -203,14 +225,14 @@ export default function App() {
         if (announcedRef.current === null) {
           // App just opened: say once who has been waiting ("Message from user-1, user-2 and user-3").
           announcedRef.current = new Set(unreadItems.map(n => n.id));
-          if (unreadItems.length) notifyOnce(announcementForBatch(unreadItems));
+          if (unreadItems.length) { const said = announcementForBatch(unreadItems); notifyOnce(said); owlNotify({ text: said, kind: unreadItems[0]?.type }); }
           return;
         }
         const fresh = unreadItems.filter(n => !announcedRef.current.has(n.id)).reverse(); // oldest first
         fresh.forEach(n => announcedRef.current.add(n.id));
         // live: one chime + one spoken line + emoji burst per new arrival. While you are already inside Messages
         // it stays quiet: just the soft chime, no spoken line.
-        if (announce && fresh.length) { notifyOnce(announcementForBatch(fresh), { silent: routeRef.current === 'messages' }); burstEmoji(); }
+        if (announce && fresh.length) { const said = announcementForBatch(fresh); notifyOnce(said, { silent: routeRef.current === 'messages' }); if (!owlNotify({ text: said, kind: fresh[fresh.length - 1]?.type })) burstEmoji(); }   // the owl delivers it; the emoji rain is the fallback when the owl is off
       } catch { /* offline — keep last counts */ }
     };
     const onEvent = () => { clearTimeout(timer); timer = setTimeout(() => refresh(true), 350); };
@@ -407,7 +429,7 @@ export default function App() {
               <div className="nav-scrim" onClick={() => setFabOpen(false)} />
               <div className="rail-fab-menu nav-menu" role="menu">
                 {[...NAV.map(n => ({ ...n, core: true })), ...MORE.filter(m => !m.adminOnly || user.isAdmin)].map((n, i) => (
-                  <button key={n.key} role="menuitem" data-core={n.core ? '' : undefined} className={`nav-tile${route === n.key ? ' active' : ''}`} style={{ '--i': i }} title={n.label} aria-label={n.label}
+                  <button key={n.key} role="menuitem" data-owl-home={n.key === 'feed' ? '' : undefined} data-core={n.core ? '' : undefined} className={`nav-tile${route === n.key ? ' active' : ''}`} style={{ '--i': i }} title={n.label} aria-label={n.label}
                     onPointerMove={tiltMove} onPointerLeave={tiltLeave} onClick={() => (n.action === 'ai' ? (setFabOpen(false), window.dispatchEvent(new Event('chex:ai-open'))) : go(n.key))}>
                     <span className="ico"><OrbitIcon name={MENU_ICON[n.key]} size={22} /></span><span className="lbl">{n.short}</span>
                     {badgeFor(n.key) > 0 && <span className="count-badge">{fmtCount(badgeFor(n.key))}</span>}
@@ -433,7 +455,7 @@ export default function App() {
       <nav ref={navBarRef} className={`nav-bar-mobile${navHidden && compactOn && !fabOpen ? ' nav-hidden' : ''}`} aria-label="Main navigation (phone)">
         <span className="nb-bubble" aria-hidden="true" />
         {NAV.map((n) => (
-          <button key={n.key} type="button" className={route === n.key ? 'active' : ''} aria-label={n.label} title={n.label} aria-current={route === n.key ? 'page' : undefined}
+          <button key={n.key} type="button" data-owl-home={n.key === 'feed' ? '' : undefined} className={route === n.key ? 'active' : ''} aria-label={n.label} title={n.label} aria-current={route === n.key ? 'page' : undefined}
             {...(HOLD_GESTURE[n.key] ? holdProps(HOLD_GESTURE[n.key]) : {})}
             onClick={() => { if (n.key === 'feed') registerTap('homeDouble'); navigate(n.key, n.key === 'profile' ? user.username : undefined); }}>
             <span className="nb-ico" aria-hidden><NavIcon name={n.key} />{badgeFor(n.key) > 0 && <span className="count-badge nb-badge">{fmtCount(badgeFor(n.key))}</span>}</span>
@@ -447,7 +469,8 @@ export default function App() {
       </nav>
 
       {coinToast && <div className="coin-toast coin-toast-fixed" role="status">{coinToast}</div>}
-      <PageTransition routeKey={route} className={`main-col ${route === 'messages' || (route === 'mylife' && privateFill) ? 'fixed-page' : ''}`} onTouchStart={onSwipeStart} onTouchMove={onSwipeMove} onTouchEnd={onSwipeEnd} onTouchCancel={onSwipeCancel}>
+      <PageTransition routeKey={route} className={`main-col ${route === 'messages' || (route === 'mylife' && duoFill) ? 'fixed-page' : ''}`} onTouchStart={onSwipeStart} onTouchMove={onSwipeMove} onTouchEnd={onSwipeEnd} onTouchCancel={onSwipeCancel}>
+        <Suspense fallback={<Skeleton label="Loading" />}>
         {route === 'feed' && <Feed onOpenProfile={(u) => navigate('profile', u)} onOpenStickies={() => navigate('stickies')} onOpenLearn={() => navigate('learn')} onOpenAdmin={() => navigate('admin')} />}
         {route === 'search' && <Search onOpenProfile={(u) => navigate('profile', u)} onOpenReel={(id) => navigate('reels', { reelId: id })} initialQuery={searchQuery} initialScope={searchScope} onConsumeQuery={() => setSearchQuery(null)} />}
         {route === 'reels' && <Reels startReelId={startReelId} onConsumeStart={() => setStartReelId(null)} />}
@@ -455,8 +478,9 @@ export default function App() {
         {route === 'games' && <Games initialTab={gamesTab} onConsumeInitialTab={() => setGamesTab(null)} initialJoinCode={joinCode} onConsumeJoinCode={() => setJoinCode(null)} />}
         {route === 'settings' && <Settings onBack={() => navigate('profile', user.username)} onOpenProfile={(u) => navigate('profile', u)} onOpenCoins={() => navigate('coins')} onOpenStickies={() => navigate('stickies')} onOpenMyLife={() => navigate('mylife')} />}
         {route === 'stickies' && <Stickies onBack={() => navigate('feed')} />}
-        {route === 'mylife' && <PrivateSpace onLayout={setPrivateFill} />}
+        {route === 'mylife' && <DuoSync onLayout={setDuoFill} />}
         {route === 'learn' && <Suspense fallback={<Skeleton label="Loading Learn" />}><LearnPage onBack={() => navigate('feed')} onOpenProfile={(u) => navigate('profile', u)} /></Suspense>}
+        {route === 'gallery' && <Suspense fallback={<Skeleton label="Loading CHEX Gallery" />}><Gallery onBack={() => navigate('feed')} onOpenCamera={() => navigate('snap')} /></Suspense>}
         {route === 'snap' && <Suspense fallback={<Skeleton label="Loading CHEX Snap" />}><Snap onBack={() => navigate('feed')} /></Suspense>}
         {route === 'sim3d' && <Suspense fallback={<Skeleton label="Loading CHEX Simulation" />}><Sim3D onBack={() => navigate('feed')} onPosted={() => navigate('feed')} /></Suspense>}
         {route === 'admin' && user.isAdmin && <Admin onBack={() => navigate('feed')} onOpenProfile={(u) => navigate('profile', u)} />}
@@ -469,17 +493,21 @@ export default function App() {
             onOpenMessage={(u) => navigate('messages', u)}
             onOpenProfile={(u) => navigate('profile', u)}
             onOpenSettings={openSettings}
-            onOpenPrivateSpace={() => navigate('mylife')}
           />
         )}
         {route === 'messages' && (
           <Messages startWithUsername={messageStart} onConsumeStart={() => setMessageStart(null)} onOpenReel={(id) => navigate('reels', { reelId: id })} onJoinGame={(code) => navigate('games', { joinCode: code })} />
         )}
+        </Suspense>
       </PageTransition>
 
-      <Codex navigate={navigate} goBack={goBack} currentUser={user} />
-      <ChexAI currentUser={user} />
-      <CircleAsk navigate={navigate} route={route} />
+      <Suspense fallback={null}>
+        <Codex navigate={navigate} goBack={goBack} currentUser={user} />
+        <ChexAI currentUser={user} />
+        <CircleAsk navigate={navigate} route={route} />
+        {owlMounted.current && <OwlCompanion navigate={navigate} route={route} />}
+      </Suspense>
+      <DuoSyncChip onOpen={() => navigate('mylife')} />
       <GestureHub navigate={navigate} user={user} route={route} />
       <StickyAlerts onOpen={() => navigate('stickies')} />
       <AlarmRinger />

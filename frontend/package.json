@@ -8,7 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "owl:build": "node scripts/owl/build-owls.mjs && node scripts/owl/optimize-owls.mjs",
+    "owl:perf": "python3 scripts/owl/perf-test.py",
+    "owl:e2e": "python3 scripts/owl/dock-test.py",
+    "pets:build": "node scripts/pets/build-pets.mjs",
+    "pets:optimize": "node scripts/owl/optimize-owls.mjs ../../public/pets",
+    "pets:import": "node scripts/pets/import-glb.mjs",
+    "pets:preview": "python3 scripts/pets/preview.py /tmp/pets.png idle 0.4"
   },
   "dependencies": {
     "framer-motion": "^14.9.1",
@@ -19,6 +26,9 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^20.19.43",
     "@types/react": "^18.3.31",
@@ -27,6 +37,7 @@
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.6.2",
     "jsdom": "^30.1.3",
+    "meshoptimizer": "^1.3.0",
     "postcss": "^8.5.32",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",

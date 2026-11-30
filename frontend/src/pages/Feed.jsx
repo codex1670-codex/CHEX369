@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLive } from '../live.js';
 import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import PostCard from '../components/PostCard.jsx';
 import ReelFeedCard from '../components/ReelFeedCard.jsx';
+import FeedItem from '../components/FeedItem.jsx';
+import { mergeFirstPage, appendPage, removeById, keepIfSame } from '../perf/feedMerge.js';
+import { useStableCallback } from '../perf/useStableCallback.js';
+import { observeVisible } from '../perf/viewport.js';
 import Avatar from '../components/Avatar.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import StoriesBar from '../components/StoriesBar.jsx';
@@ -40,32 +44,67 @@ export default function Feed({ onOpenProfile, onOpenStickies, onOpenLearn, onOpe
   };
   const openCamera = () => { if (cameraSupported()) setCameraOpen(true); else camInputRef.current?.click(); };
 
+  // Every request carries a ticket; a slow answer for a tab the person already left is dropped instead of
+  // overwriting the tab they are looking at now (previously a fast Following → For You switch could show the wrong feed).
+  const ticket = useRef(0);
+  const cursorRef = useRef(null);
+  const busyMore = useRef(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const fetcherFor = (t) => (t === 'following' ? api.feedFollowing : api.feedForYou);
+
   const load = async (reset = true) => {
-    const fetcher = tab === 'following' ? api.feedFollowing : api.feedForYou;
-    const res = await fetcher(reset ? null : cursor);
-    setPosts(reset ? res.posts : [...(posts || []), ...res.posts]);
-    setCursor(res.nextCursor);
+    const mine = reset ? ++ticket.current : ticket.current;
+    try {
+      const res = await fetcherFor(tab)(reset ? null : cursorRef.current);
+      if (mine !== ticket.current) return;          // superseded by a newer request
+      setPosts(old => (reset ? res.posts : appendPage(old, res.posts)));
+      cursorRef.current = res.nextCursor;
+      setCursor(res.nextCursor);
+      setLoadFailed(false);
+    } catch {
+      if (mine !== ticket.current) return;
+      if (reset) setLoadFailed(true);
+    }
   };
 
-  useEffect(() => { setPosts(null); load(true); /* eslint-disable-next-line */ }, [tab]);
+  useEffect(() => { setPosts(null); setLoadFailed(false); cursorRef.current = null; setCursor(null); load(true); /* eslint-disable-next-line */ }, [tab]);
+
+  const loadMore = async () => {
+    if (busyMore.current || !cursorRef.current) return;
+    busyMore.current = true; setLoadingMore(true);
+    try { await load(false); } finally { busyMore.current = false; setLoadingMore(false); }
+  };
+
+  // Keep scrolling and the next page is already there: fetch when the end is ~1.5 screens away (the button stays as a fallback).
+  const sentinelRef = useRef(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !cursor) return undefined;
+    return observeVisible(el, (e) => { if (e.isIntersecting) loadMore(); }, { rootMargin: '0px 0px 150% 0px' });
+    // eslint-disable-next-line
+  }, [cursor, posts?.length]);
+
+  // Stable identities for the cards (they are memoised: new function objects every render would defeat that).
+  const openProfile = useStableCallback((u) => onOpenProfile?.(u));
+  const drop = useCallback((id) => setPosts(list => removeById(list, id)), []);
+  const sync = useCallback((item) => setPosts(list => (list ? list.map(x => (x.id === item.id ? keepIfSame(x, { ...item, kind: x.kind ?? item.kind }) : x)) : list)), []);
 
   // Live: when anyone posts / likes / comments / edits / deletes, quietly merge a fresh first page into
   // what is on screen. Scroll position, loaded older posts and open comment boxes are kept.
   useLive(['posts', 'reels', 'users', 'feed'], async (ev) => {
     // A deleted post disappears at once; a deactivated/deleted account's posts vanish too (no refresh).
     const goneId = ev?.postId || ev?.reelId;
-    if (ev?.action === 'delete' && goneId) setPosts(old => (old ? old.filter(x => x.id !== goneId) : old));
+    if (ev?.action === 'delete' && goneId) setPosts(old => removeById(old, goneId));
     if (ev?.action === 'account' && ev.status !== 'active') setPosts(old => (old ? old.filter(x => x.author?.id !== ev.userId) : old));
+    // Nobody is looking → don't spend battery / data; the tab-visible event re-syncs the moment they return.
+    if (typeof document !== 'undefined' && document.hidden) return;
     try {
-      const fetcher = tab === 'following' ? api.feedFollowing : api.feedForYou;
-      const res = await fetcher(null);
-      setPosts(old => {
-        if (!old) return res.posts;
-        const fresh = new Map(res.posts.map(x => [x.id, x]));
-        const gone = ev?.action === 'delete' ? (ev.postId || ev.reelId) : null;
-        const tail = old.slice(res.posts.length).filter(x => !fresh.has(x.id) && x.id !== gone && !(ev?.action === 'account' && ev.status !== 'active' && x.author?.id === ev.userId));
-        return [...res.posts, ...tail];
-      });
+      const res = await fetcherFor(tab)(null);
+      // Unchanged posts keep their old object, so only cards that really changed re-render.
+      setPosts(old => mergeFirstPage(old, res.posts, {
+        goneId: ev?.action === 'delete' ? goneId : null,
+        goneUserId: ev?.action === 'account' && ev.status !== 'active' ? ev.userId : null,
+      }));
     } catch { /* offline — next event will catch up */ }
   });
 
@@ -97,6 +136,11 @@ export default function Feed({ onOpenProfile, onOpenStickies, onOpenLearn, onOpe
 
   return (
     <div className="page-narrow">
+      {/* The CHEX logo: tap = back to top · long-press = call your AI pet back (the owl listens for [data-owl-home]) */}
+      <button type="button" className="home-logo" data-owl-home="" aria-label="CHEX. Tap for the top, hold to call your AI pet" title="CHEX · hold to call your pet"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+        <img src="/logo.png" alt="" width="34" height="34" draggable="false" /><span>CHEX</span>
+      </button>
       <StoriesBar />
       <div className="feed-tabs">
         <button className={tab === 'following' ? 'active' : ''} onClick={() => setTab('following')}>Following</button>
@@ -158,7 +202,7 @@ export default function Feed({ onOpenProfile, onOpenStickies, onOpenLearn, onOpe
         <input ref={camInputRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={e => { useCapturedFile(e.target.files?.[0]); e.target.value = ''; }} />
       </form>}
 
-      {posts === null && <div className="empty-state"><span className="loading-dot" /> Loading feed…</div>}
+      {posts === null && !loadFailed && <div className="empty-state"><span className="loading-dot" /> Loading feed…</div>}
 
       {posts !== null && posts.length === 0 && (
         <div className="empty-state">
@@ -167,20 +211,23 @@ export default function Feed({ onOpenProfile, onOpenStickies, onOpenLearn, onOpe
         </div>
       )}
 
-      {posts?.map(p => {
-        const drop = (id) => setPosts(list => (list || []).filter(x => x.id !== id));
-        return p.kind === 'reel'
-          ? <ReelFeedCard key={`reel-${p.id}`} reel={p} onOpenProfile={onOpenProfile} onDeleted={drop} />
-          : <PostCard key={p.id} post={p} onOpenProfile={onOpenProfile} onDeleted={drop} />;
-      })}
+      {posts === null && loadFailed && (
+        <div className="empty-state">
+          Couldn’t load the feed. <button type="button" className="btn-ghost" style={{ width: 'auto', padding: '6px 14px' }} onClick={() => { setLoadFailed(false); load(true); }}>Try again</button>
+        </div>
+      )}
+
+      {posts?.map((p, i) => (
+        <FeedItem key={p.kind === 'reel' ? `reel-${p.id}` : p.id} eager={i < 3}>
+          {p.kind === 'reel'
+            ? <ReelFeedCard reel={p} onOpenProfile={openProfile} onDeleted={drop} onSync={sync} />
+            : <PostCard post={p} onOpenProfile={openProfile} onDeleted={drop} onSync={sync} />}
+        </FeedItem>
+      ))}
 
       {cursor && posts?.length > 0 && (
-        <div style={{ textAlign: 'center' }}>
-          <button className="btn-ghost" disabled={loadingMore} onClick={async () => {
-            setLoadingMore(true);
-            await load(false);
-            setLoadingMore(false);
-          }}>
+        <div style={{ textAlign: 'center' }} ref={sentinelRef}>
+          <button className="btn-ghost" disabled={loadingMore} onClick={loadMore}>
             {loadingMore ? 'Loading…' : 'Load more'}
           </button>
         </div>

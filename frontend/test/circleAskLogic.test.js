@@ -56,7 +56,7 @@ describe('privacy: redaction and screen rules', () => {
     expect(routeStatus('feed')).toBe('full'); expect(routeStatus('games')).toBe('full');
     expect(routeStatus('mylife')).toBe('blocked'); expect(routeStatus('admin')).toBe('blocked');
     expect(routeStatus('messages')).toBe('text-only'); expect(routeStatus('coins')).toBe('text-only'); expect(routeStatus('settings')).toBe('text-only');
-    expect(routeStatus('feed', true)).toBe('blocked');   // Private space open → blocked everywhere
+    expect(routeStatus('feed', true)).toBe('blocked');   // DuoSync view open → blocked everywhere
   });
   it('blacks out password/card/bubble elements and clears typed text in a page copy', () => {
     document.body.innerHTML = `<div id="r"><input type="password" value="hunter2"><input name="cardnumber" value="4111"><div data-sensitive>secret</div>

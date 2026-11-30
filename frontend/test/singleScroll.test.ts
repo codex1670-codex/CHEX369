@@ -11,6 +11,7 @@ const walk = (d: string): string[] =>
 const OVERLAYS = new Set(['codex-panel', 'reel-comments-sheet', 'as-sheet', 'perm-sheet', 'react-sheet', 'gs-box', 'fl-box', 'pm-box', 'me-modal']);
 /** Inline cards that must flow with the page (excluded from the catch-all scroll rule). */
 const INLINE = ['perm-panel', 'lx-panel', 'me-panel'];
+const STRUCTURAL = ['cai-panel', 'sim-crop-box'];
 
 describe('single page scroll', () => {
   const responsive = fs.readFileSync(path.join(SRC, 'responsive.css'), 'utf8');
@@ -33,7 +34,7 @@ describe('single page scroll', () => {
         }
       }
     }
-    const reviewed = new Set([...OVERLAYS, ...INLINE, 'chat-panel']); // chat-panel sets its own overflow
+    const reviewed = new Set([...OVERLAYS, ...INLINE, ...STRUCTURAL, 'chat-panel']); // chat-panel sets its own overflow
     const unreviewed = [...found].filter(c => !reviewed.has(c));
     expect(unreviewed, 'Add to OVERLAYS (real pop-up) or INLINE (flows with page, exclude in responsive.css)').toEqual([]);
   });

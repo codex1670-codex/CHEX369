@@ -38,3 +38,35 @@
 @media (prefers-reduced-motion: reduce) {
   .app-bg .orb, .app-bg .sheen { animation: none !important; }
 }
+
+/* ======================================================================================================
+   CHEX SMOOTH v2 — runtime performance rules (perf/runtime.js sets the attributes; nothing changes while idle)
+   ====================================================================================================== */
+
+/* Feed windowing wrapper (components/FeedItem.jsx). flow-root keeps each card's bottom margin INSIDE the wrapper so the
+   measured height is exact and spacing between cards is identical to before. */
+.feed-item { display: flow-root; overflow-anchor: auto; }
+.feed-item[data-windowed] { contain: strict; }   /* an empty, fixed-height box: the browser can skip it entirely */
+
+/* While the page is moving: freeze decorative infinite loops (drifting orbs, sheen, spinning frames, sway) and drop any
+   live backdrop blur. They resume ~140 ms after the finger lifts — the look is identical whenever the person is still. */
+:root[data-scrolling] .app-bg .orb,
+:root[data-scrolling] .app-bg .sheen,
+:root[data-scrolling] .pf::before,
+:root[data-scrolling] .pf::after,
+:root[data-scrolling] .ef-sway,
+:root[data-scrolling] .ef-body,
+:root[data-scrolling] .dot,
+:root[data-scrolling] .online-pip,
+:root[data-scrolling] .loading-dot { animation-play-state: paused !important; }
+:root[data-scrolling] .nav-menu.rail-fab-menu {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+
+/* App in the background: nothing should animate at all (saves battery, keeps the phone cool). */
+:root[data-page-hidden] *, :root[data-page-hidden] *::before, :root[data-page-hidden] *::after { animation-play-state: paused !important; }
+
+/* Decorative blurred copy of a picture/video behind letter-boxed media: the most expensive layer in a reel.
+   Slow devices get a plain dark backdrop instead (the picture itself is untouched). */
+:root[data-perf="lite"] .em-blur-bg { visibility: hidden; }
+:root[data-scrolling] .em-blur-bg { will-change: auto; }

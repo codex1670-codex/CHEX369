@@ -5,6 +5,7 @@ import { FilterEngine } from '../filters/FilterEngine.js';
 import { FILTER_GROUPS, NO_FILTER, filterById, isAvailable } from '../filters/faceFilters.js';
 import { fmtClock } from '../components/VoiceRecorder.jsx';
 import { cameraSupported } from '../components/CameraCapture.jsx';
+import { addToGallery } from '../gallery.js';
 import { groupTitle } from '../components/GroupSheets.jsx';
 
 // CHEX Snap: a full-screen "advanced camera" with every filter from video calls (face, overlays, looks, effects).
@@ -90,12 +91,12 @@ export default function Snap({ onBack, onOpenMessages }) {
         if (!engineRef.current) {
           const eng = new FilterEngine({ onStatus: setFaceStatus, onFace: setFaceSeen });
           engineRef.current = eng;
-          eng.maxW = maxW; eng.setMirror(facing === 'user');
+          eng.maxW = maxW; eng.setMirror(false);
           const out = eng.start(track);
           if (videoRef.current) { videoRef.current.srcObject = out; videoRef.current.play?.().catch(() => {}); }
           if (filterRef.current !== 'none') eng.setFilter(filterRef.current);
         } else {
-          engineRef.current.maxW = maxW; engineRef.current.setMirror(facing === 'user'); engineRef.current.setSource(track);
+          engineRef.current.maxW = maxW; engineRef.current.setMirror(false); engineRef.current.setSource(track);
         }
         setReady(true);
         navigator.mediaDevices.enumerateDevices?.().then((d) => { if (!cancelled) setMulti(d.filter((x) => x.kind === 'videoinput').length > 1); }).catch(() => {});
@@ -150,7 +151,9 @@ export default function Snap({ onBack, onOpenMessages }) {
     blink();
     cv.toBlob((blob) => {
       if (!blob) { setNote('Could not take the photo. Try again.'); return; }
-      setShot({ file: new File([blob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(blob), kind: 'image' });
+      const file = new File([blob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      setShot({ file, url: URL.createObjectURL(blob), kind: 'image' });
+      addToGallery(file, { source: 'snap' }).then((it) => it && toast('✓ Saved to CHEX Gallery'));
     }, 'image/jpeg', 0.93);
   };
   const stopRecording = (keep) => {
@@ -178,7 +181,9 @@ export default function Snap({ onBack, onOpenMessages }) {
       const blob = new Blob(chunksRef.current, { type: mime });
       if (!blob.size) { setNote('Nothing was recorded. Try again.'); return; }
       const base = mime.split(';')[0];
-      setShot({ file: new File([blob], `snap-${Date.now()}.${base.includes('mp4') ? 'mp4' : 'webm'}`, { type: base }), url: URL.createObjectURL(blob), kind: 'video' });
+      const vfile = new File([blob], `snap-${Date.now()}.${base.includes('mp4') ? 'mp4' : 'webm'}`, { type: base });
+      setShot({ file: vfile, url: URL.createObjectURL(blob), kind: 'video' });
+      addToGallery(vfile, { source: 'snap' }).then((it) => it && toast('✓ Saved to CHEX Gallery'));
     };
     recRef.current = rec; keepRef.current = false;
     elapsedRef.current = 0; lastTickRef.current = Date.now(); pausedRef.current = false; setPaused(false); setSecs(0);

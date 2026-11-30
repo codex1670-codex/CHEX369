@@ -40,7 +40,7 @@ export const PAGES = [
   ['feed', 'Home', '🏠'], ['search', 'Search', '🔍'], ['reels', 'Reels', '🎬'], ['messages', 'Chats', '💬'],
   ['notifications', 'Alerts', '🔔'], ['games', 'Games', '🎮'], ['profile', 'My profile', '👤'], ['settings', 'Settings', '⚙️'],
   ['stickies', 'Sticky notes', '📌'], ['learn', 'CHEX learn', '🌍'], ['sim3d', 'CHEX Simulation', '🧊'],
-  ['mylife', 'Private space', '🔒'], ['coins', 'CHEX Coins', '🪙'],
+  ['mylife', 'DuoSync', '🔗'], ['coins', 'CHEX Coins', '🪙'],
 ];
 
 export const ACTIONS = [

@@ -22,18 +22,18 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('menu model (pure)', () => {
-  it('defaults to the eight ring cards and six quick actions', () => {
+  it('defaults to all 16 ring cards and seven quick actions', () => {
     const d = store.defaultMenu();
-    expect(d.ring).toEqual(ids(store.RING));
-    expect(d.radial).toHaveLength(6);
+    expect(d.ring).toEqual(ids(store.ALL_CARDS));
+    expect(d.radial).toHaveLength(7);
     expect(store.isDefaultMenu(d)).toBe(true);
   });
   it('drops unknown / duplicate ids and falls back when too few remain', () => {
     expect(store.normalizeMenu({ ring: ['feed', 'feed', 'nope', 'games', 'reels'], radial: ['codex', 'x', 'mic'] }))
       .toEqual({ ring: ['feed', 'games', 'reels'], radial: store.defaultMenu().radial });   // radial: only 1 valid → default
-    expect(store.normalizeMenu({ ring: ['feed', 'games'] }).ring).toEqual(ids(store.RING));   // < 3 cards → default
+    expect(store.normalizeMenu({ ring: ['feed', 'games'] }).ring).toEqual(ids(store.ALL_CARDS));   // < 3 cards → default
     expect(store.normalizeMenu('junk')).toEqual(store.defaultMenu());
-    expect(store.normalizeMenu({ ring: Array(30).fill(0).map((_, i) => ['feed', 'messages', 'codex', 'reels', 'gallery', 'profile', 'notifications', 'search', 'games', 'learn', 'sim3d', 'stickies', 'mylife', 'coins'][i % 14]) }).ring.length).toBeLessThanOrEqual(12);
+    expect(store.normalizeMenu({ ring: Array(30).fill(0).map((_, i) => ['feed', 'messages', 'codex', 'reels', 'gallery', 'profile', 'notifications', 'search', 'games', 'learn', 'sim3d', 'stickies', 'mylife', 'coins'][i % 14]) }).ring.length).toBeLessThanOrEqual(16);
   });
   it('saves and reloads from this device; reset clears it', () => {
     store.saveMenu({ ring: ['reels', 'feed', 'games'], radial: ['codex', 'voice'] });
@@ -96,9 +96,10 @@ describe('<Orbit> Customize tab', () => {
   it('hides a card, adds Games from the hidden list, and keeps at least 3', () => {
     setup();
     openCust();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Games' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Games' }));
     expect(ringLabels()).toContain('Games');
-    expect(screen.getByTestId('orbit-cu-count').textContent).toMatch(/^9 of 12/);
+    expect(screen.getByTestId('orbit-cu-count').textContent).toMatch(/^15 of 16/);
     fireEvent.click(screen.getByRole('button', { name: 'Hide Search' }));
     expect(ringLabels()).not.toContain('Search');
     // shrink to the minimum: the hide buttons lock
@@ -114,6 +115,7 @@ describe('<Orbit> Customize tab', () => {
   it('a card added from the old satellite list opens a working workspace', async () => {
     const { navigate } = setup();
     openCust();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Games' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Games' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     fireEvent.click(screen.getByRole('button', { name: /^Games\./ }));
@@ -124,11 +126,11 @@ describe('<Orbit> Customize tab', () => {
   it('Quick actions tab changes what the orb shows', () => {
     setup();
     const radialLabels = () => within(document.querySelector('.ob-hubwrap')).getAllByRole('button').map(b => b.getAttribute('aria-label')).filter(l => l !== 'Quick actions');
-    expect(radialLabels()).toHaveLength(6);
+    expect(radialLabels()).toHaveLength(7);
     openCust();
     fireEvent.click(screen.getByRole('tab', { name: 'Quick actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Hide Voice search' }));
-    expect(radialLabels()).toHaveLength(5);
+    expect(radialLabels()).toHaveLength(6);
     expect(radialLabels()).not.toContain('Voice search');
     expect(store.loadMenu().radial).not.toContain('voice');
   });
@@ -138,7 +140,7 @@ describe('<Orbit> Customize tab', () => {
     openCust();
     fireEvent.click(screen.getByRole('button', { name: 'Hide Search' }));
     fireEvent.click(screen.getByRole('button', { name: /Reset to default/ }));
-    expect(ringLabels()).toHaveLength(8);
+    expect(ringLabels()).toHaveLength(15);
     expect(store.isDefaultMenu(store.loadMenu())).toBe(true);
     expect(screen.getByRole('button', { name: /Reset to default/ }).disabled).toBe(true);
   });
@@ -156,7 +158,10 @@ describe('<Orbit> Customize tab', () => {
     cleanup();
     setup('feed', { ...user, isAdmin: true });
     openCust();
-    expect(screen.getByRole('button', { name: 'Add Admin' })).toBeTruthy();
+    expect(ringLabels()).toContain('Admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Admin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Admin' }));
+    expect(ringLabels()).toContain('Admin');
   });
 });
 

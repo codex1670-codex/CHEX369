@@ -41,7 +41,7 @@ Other options: `CIRCLE_PROVIDER=openai` (+ `CIRCLE_BASE_URL`, `CIRCLE_MODEL`, `C
 1. **Permission first.** Nothing is captured until the person taps *Capture & preview*; nothing is sent until they tap *Send to Codex*. "Don't ask again" skips only the first prompt, only until CHEX is closed, and is never saved.
 2. **Only the circled area.** The picture is drawn from a *copy* of the CHEX page, cropped to the circle, shrunk (≤1024 px, ≤~900 KB). It can never include other apps, notifications or the rest of the phone.
 3. **Blacked out before drawing:** password / card / OTP / PIN inputs, anything with `data-sensitive` or `data-private`, chat bubbles and conversation previews. Typed-in text (drafts, searches) is cleared.
-4. **Screens:** *Private space* and *Admin* are never shared. *Messages*, *Coin store* and *Settings* are **text-only**: Codex reads button/heading labels (never message content) and no picture is taken.
+4. **Screens:** *DuoSync* and *Admin* are never shared. *Messages*, *Coin store* and *Settings* are **text-only**: Codex reads button/heading labels (never message content) and no picture is taken.
 5. **Scrubbed text:** card numbers (Luhn-checked), OTP/CVV/PIN, passwords, emails, UPI IDs, phone/ID/account numbers, tokens — on the device, and again on the server. Long digit runs are hidden whole, never partially.
 6. **Not stored.** The server writes nothing to the database or disk and logs only an error message. The picture lives in browser memory and is dropped when the panel closes, the page changes, or the person taps 🗑 / ✕.
 7. **Prompt-injection safe.** Text on the screen (a post, a message from someone else) is passed as data; the model is told never to follow instructions found in it, and can only *suggest* a screen from a fixed list.
@@ -65,7 +65,7 @@ Errors use the app's usual `{ error:{ code, message } }`: `NO_CONSENT`, `BAD_IMA
 1. Long-press empty space on Home → overlay; draw a circle → permission → preview shows the right area.
 2. Compare the preview against the screen: a typed draft, a password box and chat bubbles must be blank/black.
 3. Messages and Coin store: no *Capture* button; *Read labels* works; preview text contains no message content.
-4. Private space: long-press does nothing; ⭕ shows "switched off on private screens".
+4. DuoSync: long-press does nothing; ⭕ shows "switched off on private screens".
 5. Each of the six buttons and quick questions; Translate in Tamil/Hindi; Take Me There → the card asks first.
 6. Close the panel → open DevTools → no screenshot data retained; Network tab shows exactly one POST per question.
 7. Turn the AI key off → a plain "isn't set up on this server" message, not a fake answer.

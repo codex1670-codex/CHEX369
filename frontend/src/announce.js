@@ -36,11 +36,13 @@ export function announcementText(n) {
   return `Notification from ${who}`;
 }
 
+import { trackSpeech } from './owl/owlBus.js';   // lets the owl's beak follow the real speech (no-op for everything else)
+
 export function speakAlert(text) {
   if (!alertsEnabled() || !text || typeof window === 'undefined' || !window.speechSynthesis) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1; u.pitch = 1;
+    u.rate = 1; u.pitch = 1; trackSpeech(u, text);
     const voices = window.speechSynthesis.getVoices?.() || [];
     const v = voices.find(x => /^en/i.test(x.lang));
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';

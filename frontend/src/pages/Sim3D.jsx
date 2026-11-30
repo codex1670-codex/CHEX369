@@ -26,9 +26,9 @@ function QuickPhoto3D({ onBack, onPosted }) {
   const [crop, setCrop] = useState(null);                   // null = whole photo, else { x, y, w, h } fractions
   const [cutout, setCutout] = useState(null);               // { canvas, version, fallback }
   const [sensitivity, setSensitivity] = useState(0.5);
-  const [keepAll, setKeepAll] = useState(false);
+  const [keepAll, setKeepAll] = useState(true);                  // default: no background removal, the full photo shows
   const [params, setParams] = useState({ ...DEFAULT_PARAMS });
-  const [tab, setTab] = useState('shape');
+  const [tab, setTab] = useState('crop');                 // opens on the Crop section
   const [caption, setCaption] = useState('');
   const [audience, setAudience] = useState('public');
   const [loading, setLoading] = useState(false);
@@ -67,11 +67,11 @@ function QuickPhoto3D({ onBack, onPosted }) {
       setError('Choose a photo of an object (JPG, PNG, WebP…).'); return;
     }
     setLoading(true);
-    try { setCutout(null); setCrop(null); setPhoto(await loadImageToCanvas(file)); setKeepAll(false); setSensitivity(0.5); }
+    try { setCutout(null); setCrop(null); setPhoto(await loadImageToCanvas(file)); setKeepAll(true); setSensitivity(0.5); setParams({ ...DEFAULT_PARAMS }); setTab('crop'); }
     catch (e) { setError(e.message || 'Could not open that photo.'); }
     finally { setLoading(false); }
   };
-  const loadSample = () => { setError(''); setCutout(null); setCrop(null); setPhoto(demoPhoto()); setKeepAll(false); setSensitivity(0.5); };
+  const loadSample = () => { setError(''); setCutout(null); setCrop(null); setPhoto(demoPhoto()); setKeepAll(true); setSensitivity(0.5); setParams({ ...DEFAULT_PARAMS }); setTab('crop'); };
   const openCamera = () => { if (cameraSupported()) setCameraOpen(true); else camRef.current?.click(); };
   const onDrop = (e) => { e.preventDefault(); setDragOver(false); loadFile(e.dataTransfer?.files?.[0]); };
   const startOver = () => { setPhoto(null); setCrop(null); setCutout(null); setError(''); setCaption(''); };

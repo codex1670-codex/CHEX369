@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "pets": [
+    { "id": "babyollie", "species": "owl", "stage": "kid", "seed": 101, "style": "scalloped", "tuft": 0.05, "brow": 0.7, "wing": 0.9,
+      "pal": { "base": "#b98a64", "dark": "#7a5538", "belly": "#fbeedc", "accent": "#d9b08a", "face": "#fff4e2", "faceRim": "#e3bd90", "nose": "#f2a93b", "iris": "#ffb02e", "irisRim": "#c47a0c", "white": "#fff8ea", "tip": "#6b472f", "wing": "#a77a55", "tuft": "#8a5d3f" },
+      "look": { "outfit": "none", "color": "#ff7eb6", "acc": [] } },
+    { "id": "teenollie", "species": "owl", "stage": "teen", "seed": 102, "style": "scalloped", "tuft": 0.08, "brow": 0.9, "wing": 1.0,
+      "pal": { "base": "#a8744a", "dark": "#6b4528", "belly": "#f3e2c8", "accent": "#c79a6e", "face": "#f8e8cf", "faceRim": "#c9a073", "nose": "#f0a030", "iris": "#ff9d1c", "irisRim": "#b85f0a", "white": "#fff6e3", "tip": "#4d3020", "wing": "#8f6340", "tuft": "#74482a" },
+      "look": { "outfit": "none", "color": "#ff5c8a", "acc": ["headphones"] } },
+    { "id": "ollie", "species": "owl", "stage": "adult", "seed": 103, "style": "streaked", "tuft": 0.12, "brow": 1.2, "wing": 1.05,
+      "pal": { "base": "#8a5a3a", "dark": "#53331d", "belly": "#f0dcc0", "accent": "#b88860", "face": "#efd9b8", "faceRim": "#b58a5c", "nose": "#e89a2c", "iris": "#f59a12", "irisRim": "#a85306", "white": "#fff4de", "tip": "#3b2314", "wing": "#76492b", "tuft": "#5d3a20" },
+      "look": { "outfit": "blazer", "color": "#34507f", "acColor": "#e8c26a", "acc": ["glasses", "bowtie"] } },
+    { "id": "kitty", "species": "cat", "stage": "kid", "seed": 201, "pattern": "tabby",
+      "pal": { "base": "#9aa0b8", "dark": "#565b73", "belly": "#f6f6fc", "face": "#f3eef2", "inner": "#ff9fb8", "nose": "#ff86a4", "iris": "#4fd6a0", "irisRim": "#168a60", "white": "#ffffff", "tip": "#565b73", "faceRim": "#d6d2e0" },
+      "look": { "outfit": "none", "color": "#ff6fa8", "acc": ["bow"] } },
+    { "id": "teenmimi", "species": "cat", "stage": "teen", "seed": 202, "pattern": "tabby",
+      "pal": { "base": "#f0b13a", "dark": "#b8701a", "belly": "#fff6ee", "face": "#fff1e0", "inner": "#ffa9b6", "nose": "#ff8a9a", "iris": "#6fd0ff", "irisRim": "#1d86c0", "white": "#ffffff", "tip": "#b8701a", "faceRim": "#f1d2a0" },
+      "look": { "outfit": "hoodie", "color": "#b9a4e8", "acColor": "#ff6fa8", "acc": ["beanie"] } },
+    { "id": "mimi", "species": "cat", "stage": "adult", "seed": 203, "pattern": "solid",
+      "pal": { "base": "#e3b57c", "dark": "#a9743a", "belly": "#fff1e2", "face": "#fbeadb", "inner": "#f6a8b4", "nose": "#f0838f", "iris": "#ffcf4a", "irisRim": "#b87f00", "white": "#ffffff", "tip": "#a9743a", "faceRim": "#ecc79a" },
+      "look": { "outfit": "cardigan", "color": "#c9a3b8", "acColor": "#fff4e8", "acc": ["pearls"] } },
+    { "id": "babyfoxy", "species": "fox", "stage": "kid", "seed": 301, "pattern": "fox",
+      "pal": { "base": "#f58a2c", "dark": "#4a2a18", "belly": "#fff4e2", "face": "#fff1dc", "inner": "#ffb89e", "nose": "#2a1a1a", "iris": "#6b3a1c", "irisRim": "#2c150a", "white": "#ffffff", "tip": "#fff6e8", "faceRim": "#f1c79a" },
+      "look": { "outfit": "scarf", "color": "#d83a3a", "acc": [] } },
+    { "id": "teenfoxy", "species": "fox", "stage": "teen", "seed": 302, "pattern": "fox",
+      "pal": { "base": "#ea732a", "dark": "#3f2416", "belly": "#fff2de", "face": "#ffeed8", "inner": "#ffae94", "nose": "#2a1a1a", "iris": "#7a4318", "irisRim": "#33180a", "white": "#ffffff", "tip": "#fff4e4", "faceRim": "#eebd8f" },
+      "look": { "outfit": "jacket", "color": "#d93a3a", "acColor": "#25d7ee", "acc": ["collar"] } },
+    { "id": "foxy", "species": "fox", "stage": "adult", "seed": 303, "pattern": "fox",
+      "pal": { "base": "#f0852a", "dark": "#38200f", "belly": "#fff4e4", "face": "#ffefd9", "inner": "#ffb299", "nose": "#241616", "iris": "#ffb53a", "irisRim": "#a8650a", "white": "#ffffff", "tip": "#fff6e8", "faceRim": "#efc093" },
+      "look": { "outfit": "vest", "color": "#8a5a2b", "acColor": "#d83a3a", "acc": ["bandana"] } }
+  ]
+}

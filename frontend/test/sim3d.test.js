@@ -37,7 +37,7 @@ describe('3D model', () => {
   it('builds a closed solid: index in range, thick in the middle, zero at the outline', () => {
     expect(prep.index.length).toBeGreaterThan(0);
     expect(Math.max(...prep.index)).toBeLessThan(prep.vertexCount);
-    const pos = make({});
+    const pos = make({ depth: 0.45, roundness: 0.7 });   // (the app now starts at depth 0 / roundness 0)
     const nv = prep.vertexCount / 2;
     const mid = (Math.floor(prep.gh / 2)) * prep.gw + Math.floor(prep.gw / 2);
     expect(pos[mid * 3 + 2]).toBeGreaterThan(0.3);                    // front surface bulges toward the viewer
@@ -55,6 +55,13 @@ describe('3D model', () => {
   it('longer side is 2 world units', () => {
     const [x, y] = extents(make({}));
     expect(Math.max(x, y) * 2).toBeLessThanOrEqual(2.2); expect(Math.max(x, y) * 2).toBeGreaterThan(0.5);
+  });
+});
+
+describe('defaults', () => {
+  it('start at zero, with no auto-spin', () => {
+    for (const k of ['depth', 'roundness', 'twist', 'bend', 'wave', 'tintAmount', 'spinSpeed']) expect(DEFAULT_PARAMS[k]).toBe(0);
+    expect(DEFAULT_PARAMS.width).toBe(1); expect(DEFAULT_PARAMS.height).toBe(1); expect(DEFAULT_PARAMS.spin).toBe(false);
   });
 });
 

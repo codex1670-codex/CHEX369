@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, inPrivateSpace } from '../api.js';
+import { api, inDuoSync } from '../api.js';
 import { getCodexContext } from '../codexContext.js';
 import { useGlobalLongPress } from './useGlobalLongPress.js';
 import { selectionFromPath, wholeScreen } from './region.js';
@@ -7,6 +7,7 @@ import { captureRegion, collectRegionText } from './capture.js';
 import { routeStatus, CONTROLS_ONLY_ROUTES } from './sensitive.js';
 import { LANGUAGES, LANGUAGE_NAMES, browserLanguageCode, circleAskEnabled, loadPrefs, savePrefs } from './settings.js';
 import './circleAsk.css';
+import { emitAiState } from '../owl/owlBus.js';
 
 // Circle to Ask — press and hold on an empty part of the screen (or tap ⭕ on the Codex bar), circle something,
 // approve a preview, then ask Codex about it. The picture is held in memory only, and is gone when the panel closes.
@@ -45,7 +46,7 @@ export default function CircleAsk({ navigate, route }) {
   const drawing = useRef(null);
   const overlayRef = useRef(null);
   const session = useRef(0);
-  const status = routeStatus(route, inPrivateSpace());
+  const status = routeStatus(route, inDuoSync());
 
   useEffect(() => {
     const sync = () => setEnabled(circleAskEnabled());
@@ -63,7 +64,7 @@ export default function CircleAsk({ navigate, route }) {
 
   const start = useCallback(() => {
     if (!circleAskEnabled()) { setNote('Turn on Circle to Ask in Settings first.'); return; }
-    if (routeStatus(route, inPrivateSpace()) === 'blocked') { setNote('Circle to Ask is switched off on private screens.'); return; }
+    if (routeStatus(route, inDuoSync()) === 'blocked') { setNote('Circle to Ask is switched off on private screens.'); return; }
     session.current += 1;
     setShot(null); setTurns([]); setRect(null); setPath([]); setPhase('select');
   }, [route]);
@@ -128,7 +129,7 @@ export default function CircleAsk({ navigate, route }) {
     const mine = session.current;
     const label = mode === 'ask' ? text : ACTION_LABEL[mode];
     setTurns([...current, { role: 'user', text: label }]);
-    setBusy(true);
+    setBusy(true); emitAiState('thinking');
     const history = current.filter((t) => !t.error).slice(-6).map((t) => ({ role: t.role, text: t.role === 'user' ? t.text : t.answer || '' }));
     const sendImage = withImage && snap?.image;
     try {
@@ -142,11 +143,13 @@ export default function CircleAsk({ navigate, route }) {
         ...(sendImage ? { consent: true, image: { mediaType: snap.image.mediaType, data: snap.image.data } } : {}),
       });
       if (session.current !== mine) return;
+      if (rect) window.dispatchEvent(new CustomEvent('chex:owl-point', { detail: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } }));   // the owl points at what was circled (position only, no content)
+      emitAiState('answering'); setTimeout(() => emitAiState('idle'), 2600);   // the owl gestures while the answer is on screen
       setTurns((t) => [...t, { role: 'assistant', mode, answer: res.answer, steps: res.steps || [], navigate: res.navigate, followUps: res.followUps || [], usedImage: !!res.usedImage }]);
     } catch (err) {
       if (session.current !== mine) return;
       setTurns((t) => [...t, { role: 'assistant', error: true, answer: ERROR_TEXT[err.code] || err.message || 'Something went wrong. Please try again.' }]);
-    } finally { if (session.current === mine) setBusy(false); }
+    } finally { if (session.current === mine) setBusy(false); if (session.current === mine) setTimeout(() => emitAiState('idle'), 2700); }
   };
 
   const send = () => { setPhase('panel'); ask('explain', '', [], shot, useImage && !!shot?.image); };

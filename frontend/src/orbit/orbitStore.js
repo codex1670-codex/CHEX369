@@ -49,7 +49,7 @@ export const RING = [
   { id: 'messages',      label: 'Messages', hint: 'Chats & calls',            icon: 'chat',    hue: 188, nav: 'messages' },
   { id: 'codex',         label: 'CHEX AI',  hint: 'Chat, images & video',        icon: 'codex',   hue: 268, codex: true },
   { id: 'reels',         label: 'Reels',    hint: 'Short videos',             icon: 'reels',   hue: 330, nav: 'reels' },
-  { id: 'gallery',       label: 'Gallery',  hint: 'Your photos & videos',     icon: 'gallery', hue: 156, nav: 'profile' },
+  { id: 'gallery',       label: 'Gallery',  hint: 'Camera photos & videos',     icon: 'gallery', hue: 156, nav: 'gallery' },
   { id: 'profile',       label: 'Profile',  hint: 'You, saved & settings',    icon: 'profile', hue: 36,  nav: 'profile' },
   { id: 'notifications', label: 'Alerts',   hint: 'Likes, follows & invites', icon: 'bell',    hue: 12,  nav: 'notifications' },
   { id: 'search',        label: 'Search',   hint: 'People, posts & reels',    icon: 'search',  hue: 240, nav: 'search' },
@@ -60,7 +60,7 @@ export const SATELLITES = [
   { id: 'learn',    label: 'Learn',      hint: 'Lessons & streaks',         icon: 'learn',  hue: 170, nav: 'learn' },
   { id: 'sim3d',    label: '3D',         hint: 'Scan & build in 3D',        icon: 'cube',   hue: 280, nav: 'sim3d' },
   { id: 'stickies', label: 'Notes',      hint: 'Sticky notes & reminders',  icon: 'note',   hue: 52,  nav: 'stickies' },
-  { id: 'mylife',   label: 'Private',    hint: 'Your private space',        icon: 'lock',   hue: 300, nav: 'mylife' },
+  { id: 'mylife',   label: 'DuoSync',    hint: 'Link with a partner',       icon: 'link',   hue: 300, nav: 'mylife' },
   { id: 'coins',    label: 'Coins',      hint: 'Wallet & store',            icon: 'coin',   hue: 44,  nav: 'coins' },
   { id: 'settings', label: 'Settings',   hint: 'Look, privacy & gestures',  icon: 'gear',   hue: 220, nav: 'settings' },
   { id: 'admin',    label: 'Admin',      hint: 'Moderation tools',          icon: 'shield', hue: 0,   nav: 'admin', adminOnly: true },
@@ -151,7 +151,7 @@ export const addId = (list, id, max) => (list.includes(id) || list.length >= max
 
 // Which ring card matches the page you are on (so ORBIT opens facing it).
 export const ringIndexForRoute = (route, items = RING) => {
-  const i = items.findIndex(r => r.nav === route && r.id !== 'gallery');
+  const i = items.findIndex(r => r.nav === route);
   return i === -1 ? 0 : i;
 };
 

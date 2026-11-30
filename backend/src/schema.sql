@@ -355,7 +355,10 @@ CREATE TABLE IF NOT EXISTS story_views (
   PRIMARY KEY (story_id, viewer_id)
 );
 
--- Private space: a second hidden identity per account (see space.js), its password, and its gallery.
+-- LEGACY (retired): the old "Private space" feature was replaced by DuoSync. These three tables are kept ONLY so
+-- existing databases keep their data and boot cleanly; nothing in the app reads or writes them any more (see
+-- legacyPrivateSpace.js, which hands moved chats back to the normal Messages list and deactivates the old hidden
+-- identities on boot).
 CREATE TABLE IF NOT EXISTS private_spaces (
   owner_id      TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   shadow_id     TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
@@ -374,9 +377,6 @@ CREATE TABLE IF NOT EXISTS private_gallery (
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_private_gallery_shadow ON private_gallery(shadow_id, created_at);
-
--- Chats moved to the second space: hidden from the owner's normal Messages list, listed in the second space
--- under a second-space display name (the contact keeps the same username).
 CREATE TABLE IF NOT EXISTS space_chats (
   owner_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -386,6 +386,60 @@ CREATE TABLE IF NOT EXISTS space_chats (
   PRIMARY KEY (owner_id, conversation_id)
 );
 CREATE INDEX IF NOT EXISTS idx_space_chats_contact ON space_chats(owner_id, contact_id);
+
+-- DuoSync: two people link their accounts with a one-time code. BOTH must explicitly consent; either can disconnect
+-- at any time. While active each partner can open the other's account in a read-only-for-messaging "view" session
+-- (see duosync.js / duosyncSession.js). status: pending (waiting for the code owner's approval) | active |
+-- disconnected | declined | expired.  user_a = the person who created the code, user_b = the person who entered it.
+CREATE TABLE IF NOT EXISTS duosync_links (
+  id               TEXT PRIMARY KEY,
+  user_a           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','disconnected','declined','expired')),
+  a_consent_at     TEXT,
+  b_consent_at     TEXT,
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  activated_at     TEXT,
+  ended_at         TEXT,
+  ended_by         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_duosync_links_a ON duosync_links(user_a, status);
+CREATE INDEX IF NOT EXISTS idx_duosync_links_b ON duosync_links(user_b, status);
+
+-- One-time pairing codes. Only a keyed hash of the code is stored; the code itself is shown once to its creator.
+CREATE TABLE IF NOT EXISTS duosync_codes (
+  id          TEXT PRIMARY KEY,
+  owner_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash   TEXT NOT NULL UNIQUE,
+  expires_at  TEXT NOT NULL,
+  used_at     TEXT,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_duosync_codes_owner ON duosync_codes(owner_id);
+
+-- Wrong-code guesses per person (brute-force protection for entering a code).
+CREATE TABLE IF NOT EXISTS duosync_attempts (
+  user_id      TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  fail_count   INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT
+);
+
+-- Live activity of a linked account, shown to the OTHER partner: online / offline, "partner opened your account",
+-- and deleted messages / photos / videos with a preview kept in a private store (never under /uploads).
+-- Everything for a link is erased when the link ends.
+CREATE TABLE IF NOT EXISTS duosync_activity (
+  id           TEXT PRIMARY KEY,
+  link_id      TEXT NOT NULL REFERENCES duosync_links(id) ON DELETE CASCADE,
+  subject_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('online','offline','message_deleted','photo_deleted','video_deleted','session_opened','session_closed')),
+  source       TEXT,
+  preview_text TEXT,
+  media_file   TEXT,
+  media_kind   TEXT CHECK (media_kind IN ('image','video')),
+  meta         TEXT,
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_duosync_activity_link_time ON duosync_activity(link_id, created_at);
 
 -- Story likes: one heart per person per story.
 CREATE TABLE IF NOT EXISTS story_likes (
@@ -691,3 +745,7 @@ CREATE TABLE IF NOT EXISTS life_items (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_life_user_kind ON life_items(user_id, kind);
+
+-- Performance: like-counts for reels ran as a full scan of reel_likes (the primary key starts with user_id).
+CREATE INDEX IF NOT EXISTS idx_reel_likes_reel ON reel_likes(reel_id);
+CREATE INDEX IF NOT EXISTS idx_reels_user_time ON reels(user_id, created_at);

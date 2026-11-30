@@ -5,7 +5,7 @@
 export const SCREENS = {
   feed: 'Home', search: 'Search', reels: 'Reels', messages: 'Messages', notifications: 'Notifications',
   games: 'Games', profile: 'Profile', settings: 'Settings', 'saved-posts': 'Saved posts', 'saved-reels': 'Saved reels',
-  'reels-history': 'Reels history', 'profile-studio': 'Profile Studio', stickies: 'Sticky notes', mylife: 'Private space',
+  'reels-history': 'Reels history', 'profile-studio': 'Profile Studio', stickies: 'Sticky notes', mylife: 'DuoSync',
   learn: 'CHEX Learn', sim3d: 'CHEX Simulation', coins: 'Coin store',
 };
 
@@ -38,8 +38,8 @@ export const KNOWLEDGE = [
     'CHEX Simulation is the 3D area, including the 3D Scanning Studio for capturing and viewing models.'),
   K('coins', 'coins', 'Coin store', 'coin coins store gift buy balance',
     'The Coin store shows your coin balance and what coins can be used for, such as gifts.'),
-  K('private', 'mylife', 'Private space', 'private space hidden second profile vault',
-    'Private space is a separate, locked area of the app. Its content is never shared with Circle to Ask.'),
+  K('duosync', 'mylife', 'DuoSync', 'duosync partner connect link account code consent disconnect activity',
+    'DuoSync links two accounts after both people agree. Its content is never shared with Circle to Ask.'),
   K('codex', 'settings', 'Codex assistant', 'codex ai assistant voice floating bar command circle ask',
     'Codex is the built-in assistant. Type or speak commands such as "open reels" or "follow priya". The Floating AI bar (Settings) keeps it on every page. Circle to Ask lets you circle part of the screen and ask about it.'),
   K('search', 'search', 'Search', 'search find hashtag username people reels',

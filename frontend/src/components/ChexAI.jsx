@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import OrbitIcon from '../orbit/OrbitIcon.jsx';
+import { trackSpeech, emitAiState } from '../owl/owlBus.js';
 
 // CHEX AI — the talking assistant. It is the front end of the CODEX AI platform on the server:
 //   • chat / coding / explanations ........ Groq (Text AI), streamed word by word
@@ -36,6 +37,7 @@ export default function ChexAI({ currentUser }) {
   const [input, setInput] = useState('');
   const [mode, setMode] = useState('auto');
   const [busy, setBusy] = useState(false);
+  const answeredRef = useRef(false);   // first token of the current reply seen (owl: thinking → explaining)
   const [recording, setRecording] = useState(false);
   const [engines, setEngines] = useState({});        // engine -> { state, message }
   const [speakOn, setSpeakOn] = useState(false);     // read replies aloud with the device's own voice (free)
@@ -65,7 +67,7 @@ export default function ChexAI({ currentUser }) {
 
   const patch = (id, fn) => setMsgs(list => list.map(m => (m.id === id ? { ...m, ...fn(m) } : m)));
   const speak = useCallback((text) => {
-    try { if (!window.speechSynthesis || !text) return; window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(text.replace(/[*_`#]/g, ''))); } catch { /* no voice */ }
+    try { if (!window.speechSynthesis || !text) return; window.speechSynthesis.cancel(); const clean = text.replace(/[*_`#]/g, ''); window.speechSynthesis.speak(trackSpeech(new SpeechSynthesisUtterance(clean), clean)); } catch { /* no voice */ }
   }, []);
 
   const send = useCallback(async (raw, forced) => {
@@ -73,13 +75,13 @@ export default function ChexAI({ currentUser }) {
     if (!text || busy) return;
     const id = uid();
     setMsgs(list => [...list, { id: uid(), who: 'me', text, media: [] }, { id, who: 'ai', text: '', media: [], pending: true, label: '' }]);
-    setInput(''); setBusy(true);
+    setInput(''); setBusy(true); emitAiState('thinking');
     const ctl = new AbortController(); abortRef.current = ctl;
     let handoff = null;
     try {
       await api.aiChat({ text, engine: forced || mode, conversationId: convRef.current, save: true }, (ev, d) => {
         if (ev === 'route') patch(id, () => ({ label: d.label }));
-        else if (ev === 'token') patch(id, m => ({ text: m.text + d.text }));
+        else if (ev === 'token') { if (!answeredRef.current) { answeredRef.current = true; emitAiState('answering'); } patch(id, m => ({ text: m.text + d.text })); }
         else if (ev === 'media') patch(id, m => ({ media: [...m.media, d] }));
         else if (ev === 'command') handoff = d.text;
         else if (ev === 'error') patch(id, () => ({ error: true, limitation: !!d.limitation, text: d.message }));
@@ -88,7 +90,7 @@ export default function ChexAI({ currentUser }) {
     } catch (e) {
       if (e?.name !== 'AbortError') patch(id, () => ({ error: true, text: e?.message || 'Something went wrong. Please try again.' }));
     } finally {
-      abortRef.current = null; setBusy(false);
+      abortRef.current = null; setBusy(false); answeredRef.current = false; emitAiState('idle');
       patch(id, m => ({ pending: false, text: m.text || (m.media.length || handoff ? m.text : '…') }));
       if (handoff) {   // "open reels" and friends are app commands: the command bar (Codex) runs them
         patch(id, () => ({ text: `That’s an app action, so I’m handing it to the command bar: “${handoff}”.` }));

@@ -5,3 +5,6 @@ backend/nexa.db*
 .git
 
 .env
+backend/duosync-private
+
+backend/uploads/

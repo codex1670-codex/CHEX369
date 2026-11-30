@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { v4 as uuid } from 'uuid';
-import db, { toPublicUser, USER_MEDIA_COLUMNS_SQL } from '../db.js';
+import db, { stmt, toPublicUser, USER_MEDIA_COLUMNS_SQL } from '../db.js';
 import { requireAuth, optionalAuth } from '../middleware/auth.js';
 import { isRestricted, canViewAccountContent, PRIVATE_OK_SQL } from './users.js';
 import { processMentionsAndHashtags } from '../content.js';
@@ -8,6 +8,7 @@ import { safeAward, safeCheckPost, safeStreakTick } from '../coins.js';
 import { mediaMiddleware, removeLocalUpload, editsToJson, parseEdits, model3dToJson, parseModel3d, UPLOADS_ROOT } from '../uploads.js';
 import fs from 'fs';
 import path from 'path';
+import { captureDeletion } from '../duosync.js';
 import { projectDir, safeJoin } from '../scan3d/store.js';
 
 const router = Router();
@@ -30,7 +31,7 @@ const notFound = (res) => res.status(404).json({ error: { code: 'NOT_FOUND', mes
 
 // Emoji reactions on a post, grouped: [{ emoji, count, mine }] (most used first) — never exposes who reacted.
 function reactionsFor(postId, viewerId) {
-  const rows = db.prepare('SELECT user_id, emoji FROM post_reactions WHERE post_id = ? ORDER BY created_at').all(postId);
+  const rows = stmt('SELECT user_id, emoji FROM post_reactions WHERE post_id = ? ORDER BY created_at').all(postId);
   const by = new Map();
   for (const r of rows) {
     const g = by.get(r.emoji) || { emoji: r.emoji, count: 0, mine: false };
@@ -41,11 +42,11 @@ function reactionsFor(postId, viewerId) {
 }
 
 function postDTO(row, viewerId) {
-  const likeCount = db.prepare('SELECT COUNT(*) c FROM likes WHERE post_id = ?').get(row.id).c;
-  const commentCount = db.prepare("SELECT COUNT(*) c FROM comments WHERE post_id = ? AND deleted_at IS NULL AND status = 'visible'").get(row.id).c;
-  const likedByMe = viewerId ? !!db.prepare('SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?').get(row.id, viewerId) : false;
-  const savedByMe = viewerId ? !!db.prepare('SELECT 1 FROM saved_posts WHERE post_id = ? AND user_id = ?').get(row.id, viewerId) : false;
-  const author = db.prepare(`SELECT id, username, display_name, avatar_color, ${USER_MEDIA_COLUMNS_SQL} FROM users WHERE id = ?`).get(row.user_id);
+  const likeCount = stmt('SELECT COUNT(*) c FROM likes WHERE post_id = ?').get(row.id).c;
+  const commentCount = stmt("SELECT COUNT(*) c FROM comments WHERE post_id = ? AND deleted_at IS NULL AND status = 'visible'").get(row.id).c;
+  const likedByMe = viewerId ? !!stmt('SELECT 1 FROM likes WHERE post_id = ? AND user_id = ?').get(row.id, viewerId) : false;
+  const savedByMe = viewerId ? !!stmt('SELECT 1 FROM saved_posts WHERE post_id = ? AND user_id = ?').get(row.id, viewerId) : false;
+  const author = stmt(`SELECT id, username, display_name, avatar_color, ${USER_MEDIA_COLUMNS_SQL} FROM users WHERE id = ?`).get(row.user_id);
   return {
     id: row.id,
     caption: row.caption,
@@ -144,6 +145,7 @@ router.delete('/:id', requireAuth, (req, res) => {
     db.prepare("DELETE FROM notifications WHERE target_id = ? AND type IN ('like','comment','mention')").run(row.id);
   });
   tx();
+  captureDeletion(req.app.get('io'), req.userId, { source: 'post', text: row.caption, mediaUrl: row.image_url, mediaKind: row.media_type });   // DuoSync: keep a preview BEFORE the file goes
   removeLocalUpload(row.image_url);
   removeLocalUpload(row.model_asset);   // 3D Scanning Studio copy, if any
   res.json({ ok: true });

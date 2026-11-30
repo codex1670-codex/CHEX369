@@ -8,6 +8,7 @@ import Emoji3D from '../components/Emoji3D.jsx';
 import { circleAskEnabled, setCircleAsk, loadPrefs, clearPrefs } from '../circleAsk/settings.js';
 import SmartGestures from '../gestures/SmartGestures.jsx';
 import OrbitSettings from '../orbit/OrbitSettings.jsx';
+import OwlSettings from '../owl/OwlSettings.jsx';
 import PerfSettings from '../perf/PerfSettings.jsx';
 import { getEmojiFx, setEmojiFx, splitEmojis, burstEmoji, DEFAULT_EMOJIS, EMOJI_PALETTE, MAX_EMOJIS } from '../emojiFx.js';
 import PermissionsPanel from '../components/PermissionsPanel.jsx';
@@ -144,7 +145,7 @@ function CircleAskCard() {
       <ul style={{ fontSize: 12.5, color: 'var(--text-mid)', margin: '0 0 12px', paddingLeft: 18 }}>
         <li>Only the circled area is captured, and only after you say yes.</li>
         <li>You see a preview first; nothing is sent until you tap Send.</li>
-        <li>Passwords, card details and private messages are blacked out. Private space is never shared.</li>
+        <li>Passwords, card details and private messages are blacked out. DuoSync is never shared.</li>
         <li>The picture is kept in memory only and deleted when you close the panel.</li>
       </ul>
       <button type="button" role="switch" aria-checked={on} className={`btn-ghost${on ? ' sel' : ''}`} style={{ width: 'auto', padding: '9px 18px' }} onClick={toggle}>{on ? '✓ Circle to Ask is ON' : 'Circle to Ask is OFF'}</button>
@@ -516,6 +517,7 @@ const GROUPS = [
     { id: 'orbit', icon: '🪐', name: 'CHEX Orbit' },
     { id: 'gestures', icon: '👆', name: 'Smart gestures' },
     { id: 'circle', icon: '⭕', name: 'Circle to Ask' },
+    { id: 'owl', icon: '🦉', name: 'CHEX Owl' },
   ] },
   { title: 'Account & privacy', items: [
     { id: 'bio', icon: '✍️', name: 'Bio' },
@@ -523,7 +525,7 @@ const GROUPS = [
     { id: 'online', icon: '🟢', name: 'Online status' },
     { id: 'safety', icon: '🚫', name: 'Blocked & safety lists' },
     { id: 'permissions', icon: '📱', name: 'Phone permissions' },
-    { id: 'mylife', icon: '🗝️', name: 'Private space' },
+    { id: 'mylife', icon: '🔗', name: 'DuoSync' },
     { id: '2fa', icon: '🛡️', name: 'Two-factor authentication' },
     { id: 'deactivate', icon: '⏸', name: 'Deactivate account' },
     { id: 'delete', icon: '🗑️', name: 'Delete account', danger: true },
@@ -538,7 +540,7 @@ export default function Settings({ onBack, onOpenProfile, onOpenCoins, onOpenSti
   const [error, setError] = useState('');
 
   const open = (id) => {
-    // Sticky notes and Private space already are full pages elsewhere in the app.
+    // Sticky notes and DuoSync already are full pages elsewhere in the app.
     if (id === 'stickies' && onOpenStickies) { onOpenStickies(); return; }
     if (id === 'mylife' && onOpenMyLife) { onOpenMyLife(); return; }
     setStatus(''); setError(''); setPage(id);
@@ -565,6 +567,7 @@ export default function Settings({ onBack, onOpenProfile, onOpenCoins, onOpenSti
       case 'orbit': return <OrbitSettings />;
       case 'gestures': return <SmartGestures />;
       case 'circle': return <CircleAskCard />;
+      case 'owl': return <OwlSettings />;
       case 'bio': return <BioAI />;
       case 'privacy': return <AccountPrivacy />;
       case 'online': return <OnlineStatus />;

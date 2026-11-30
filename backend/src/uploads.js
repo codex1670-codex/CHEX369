@@ -303,8 +303,8 @@ export function sanitizeEdits(input) {
 // Keep the ranges in step with frontend/src/sim3d/model3d.js (RANGES).
 // ---------------------------------------------------------------------------------------
 export const MODEL3D_RANGES = {
-  depth: [0.05, 1.2, 0.45], roundness: [0.15, 1, 0.7], width: [0.5, 1.6, 1], height: [0.5, 1.6, 1],
-  twist: [-180, 180, 0], bend: [-90, 90, 0], wave: [0, 0.3, 0], tintAmount: [0, 1, 0], spinSpeed: [0, 4, 1.2],
+  depth: [0, 1.2, 0], roundness: [0, 1, 0], width: [0.5, 1.6, 1], height: [0.5, 1.6, 1],
+  twist: [-180, 180, 0], bend: [-90, 90, 0], wave: [0, 0.3, 0], tintAmount: [0, 1, 0], spinSpeed: [0, 4, 0],
 };
 const HEX6 = /^#[0-9a-f]{6}$/i;
 export function sanitizeModel3d(input) {

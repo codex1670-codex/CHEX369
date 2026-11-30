@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-libra
 
 const api = vi.hoisted(() => ({ circleAsk: vi.fn() }));
 const priv = vi.hoisted(() => ({ open: false }));
-vi.mock('../src/api.js', () => ({ api, inPrivateSpace: () => priv.open }));
+vi.mock('../src/api.js', () => ({ api, inDuoSync: () => priv.open }));
 vi.mock('../src/codexContext.js', () => ({ getCodexContext: () => ({ screen: 'games', page: { title: 'CHEX', headings: ['Game Store'], activeTabs: ['Discover'], device: 'phone', text: 'WHOLE PAGE TEXT' } }) }));
 const cap = vi.hoisted(() => ({ captureRegion: vi.fn(), collectRegionText: vi.fn() }));
 vi.mock('../src/circleAsk/capture.js', () => cap);
@@ -80,7 +80,7 @@ describe('Circle to Ask flow', () => {
     expect(api.circleAsk.mock.calls[0][0].context.headings).toEqual([]);   // even page headings (chat names) stay home
   });
 
-  it('is switched off in Private space and on admin', () => {
+  it('is switched off in a DuoSync view and on admin', () => {
     for (const route of ['mylife', 'admin']) { cleanup(); render(<CircleAsk navigate={vi.fn()} route={route} />); start(); expect(screen.getByRole('status').textContent).toMatch(/private screens/); }
     cleanup(); priv.open = true; render(<CircleAsk navigate={vi.fn()} route="feed" />); start();
     expect(screen.getByRole('status').textContent).toMatch(/private screens/);

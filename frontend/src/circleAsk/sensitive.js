@@ -1,7 +1,7 @@
 // Circle to Ask — keeping private things private.
 //
 // Three layers, all applied on the device BEFORE anything is sent:
-//   1. Whole screens that are never shared (Private space, Admin), and screens where only button/heading
+//   1. Whole screens that are never shared (DuoSync, Admin), and screens where only button/heading
 //      labels — never pictures or message content — may be read (Messages, Coin store, Settings).
 //   2. Page elements that are blacked out of the picture and skipped when reading text: password / card / code
 //      fields, anything marked data-sensitive, and chat message bubbles. Typed-in text is cleared too.
@@ -22,8 +22,8 @@ export const SENSITIVE_SELECTOR = [
 export const BUBBLE_SELECTOR = '[class*="bubble"], [class*="convo-preview"], [class*="chat-media"]';
 export const ENTERED_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
 
-export function routeStatus(route, privateSpaceOpen = false) {
-  if (privateSpaceOpen || BLOCKED_ROUTES.has(route)) return 'blocked';
+export function routeStatus(route, duoSyncOpen = false) {
+  if (duoSyncOpen || BLOCKED_ROUTES.has(route)) return 'blocked';
   if (NO_PICTURE_ROUTES.has(route)) return 'text-only';
   return 'full';
 }

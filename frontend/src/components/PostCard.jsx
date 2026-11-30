@@ -1,12 +1,11 @@
-import { useRef, useState, useEffect, lazy, Suspense } from 'react';
+import { useRef, useState, useEffect, lazy, Suspense, memo } from 'react';
 import { useLive } from '../live.js';
-import { saveToPrivate } from '../privateSave.js';
 import Avatar from './Avatar.jsx';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { updateCodexContext } from '../codexContext.js';
 import EditedMedia from './EditedMedia.jsx';
-import Model3DViewer from '../sim3d/Model3DViewer.jsx';
+const Model3DViewer = lazy(() => import('../sim3d/Model3DViewer.jsx'));   // three.js loads only when a 3D post is actually on screen
 const GlbPostViewer = lazy(() => import('../sim3d/studio/GlbPostViewer.jsx'));   // 3D Scanning Studio models: three.js GLB loader only when one is on screen
 import '../sim3d/sim3d.css';
 import PhotoEditor from './PhotoEditor.jsx';
@@ -20,6 +19,7 @@ import { useLongPress } from './useLongPress.js';
 import ShareSheet from './ShareSheet.jsx';
 import { useShareGesture } from '../gestures/useShareGesture.js';
 import ActionSheet, { ConfirmSheet } from './ActionSheet.jsx';
+import { observeVisible } from '../perf/viewport.js';
 
 function timeAgo(iso) {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -83,45 +83,41 @@ function CommentRow({ comment, postId, postAuthorId, onChanged, onReply, depth =
   );
 }
 
-export default function PostCard({ post, onOpenProfile, onDeleted }) {
+function PostCard({ post, onOpenProfile, onDeleted, onSync }) {
   const { user } = useAuth();
   const [p, setP] = useState(post);
   // A refreshed copy of this post arrived (someone liked, commented, edited…): show it right away.
   useEffect(() => { setP(post); }, [post]);
+  // Tell the feed about local changes (like / save / edit …) so the list stays the source of truth when this card is windowed out.
+  useEffect(() => { if (p !== post) onSync?.(p); }, [p]);   // eslint-disable-line react-hooks/exhaustive-deps
   const containerRef = useRef(null);
 
   // Real "current post" tracking for Codex: whichever card is majority-visible becomes
   // what "this post" / "send this" resolves to — mirrors the same pattern used for Reels.
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].intersectionRatio >= 0.6) {
-          updateCodexContext({
-            screen: 'feed',
-            currentPost: { id: p.id, caption: p.caption, authorUsername: p.author.username },
-          });
-        }
-      },
-      { threshold: [0.6] }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    if (!el) return undefined;
+    // One shared observer for the whole feed (see perf/viewport.js) instead of two per card.
+    return observeVisible(el, (entry) => {
+      if (entry.intersectionRatio >= 0.6) {
+        updateCodexContext({
+          screen: 'feed',
+          currentPost: { id: p.id, caption: p.caption, authorUsername: p.author.username },
+        });
+      }
+    }, { threshold: [0.6] });
     // eslint-disable-next-line
   }, [p.id]);
   useEffect(() => {
     const el = containerRef.current;
     if (!el || p.mediaType !== 'video') return undefined;
-    // Feed videos autoplay (muted, looping) while mostly on screen and pause when scrolled away.
-    const obs = new IntersectionObserver(([e]) => {
+    // Feed videos play (muted, looping) while mostly on screen and pause when scrolled away.
+    return observeVisible(el, (e) => {
       const v = videoRef.current;
       if (!v) return;
       if (e.intersectionRatio >= 0.5) v.play().catch(() => {});
       else v.pause();
     }, { threshold: [0, 0.5] });
-    obs.observe(el);
-    return () => obs.disconnect();
   }, [p.mediaType, p.id]);
   const [showComments, setShowComments] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -294,7 +290,7 @@ export default function PostCard({ post, onOpenProfile, onDeleted }) {
   if (gone) return null;
 
   return (
-    <div className="glass-card post-card" ref={containerRef}>
+    <div className="glass-card post-card" ref={containerRef} data-keep-mounted={(showComments || sharing || editingPost || mediaEditor || menuOpen || viewerOpen || undefined) ? '' : undefined}>
       <div className="post-header" onClick={() => onOpenProfile?.(p.author.username)} style={{ cursor: 'pointer' }}>
         <Avatar user={p.author} size={38} />
         <div>
@@ -310,7 +306,6 @@ export default function PostCard({ post, onOpenProfile, onDeleted }) {
           isMine && { key: 'edit', label: 'Edit', icon: '✏️', onClick: () => setEditingPost(true) },
           { key: 'save', label: p.savedByMe ? 'Remove from saved' : 'Save', icon: '🔖', onClick: toggleSave },
           { key: 'share', label: 'Share', icon: '↗', onClick: () => setSharing(true) },
-          p.mediaUrl && { key: 'private', label: 'Save to private gallery', icon: '🔒', onClick: () => saveToPrivate({ url: p.mediaUrl, kind: p.mediaType, name: `post-${p.id}`, source: 'post' }) },
           isMine && { key: 'delete', label: 'Delete', icon: '🗑️', danger: true, onClick: () => setConfirmDelete(true) },
           !isMine && user.isAdmin && { key: 'admin-delete', label: 'Delete (admin)', icon: '🛡️', danger: true, onClick: () => setConfirmDelete(true) },
           !isMine && !user.isAdmin && { key: 'report', label: 'Report', icon: '🚩', danger: true, onClick: reportPost },
@@ -352,14 +347,16 @@ export default function PostCard({ post, onOpenProfile, onDeleted }) {
       {p.mediaUrl && p.model3d && (
         <div className="post-3d" data-noswipe="">
           <span className="post-3d-badge">🧊 3D</span>
-          <Model3DViewer url={p.mediaUrl} params={p.model3d} lazy lockScroll />
+          <Suspense fallback={<div className="sim-viewer" style={{ aspectRatio: '1 / 1' }}><img src={p.mediaUrl} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}>
+            <Model3DViewer url={p.mediaUrl} params={p.model3d} lazy lockScroll />
+          </Suspense>
           <span className="post-3d-hint">Drag to rotate</span>
         </div>
       )}
       {p.mediaUrl && p.modelAsset && (
         <div className="post-3d" data-noswipe="">
           <span className="post-3d-badge">🧊 3D model</span>
-          <Suspense fallback={<div className="sim-viewer" style={{ aspectRatio: '1 / 1' }}><img src={p.mediaUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}>
+          <Suspense fallback={<div className="sim-viewer" style={{ aspectRatio: '1 / 1' }}><img src={p.mediaUrl} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}>
             <GlbPostViewer url={p.modelAsset} poster={p.mediaUrl} name={p.caption?.slice(0, 60) || '3D model'} />
           </Suspense>
           <span className="post-3d-hint">Drag to rotate</span>
@@ -369,7 +366,7 @@ export default function PostCard({ post, onOpenProfile, onDeleted }) {
         <div className="post-media-wrap tap-media" ref={mediaWrapRef} {...mediaTap} {...longPress}
           role="button" aria-label="Open full screen. Double tap to like." style={{ margin: '0 -4px 12px', borderRadius: 12, overflow: 'hidden' }}>
           <EditedMedia
-            src={p.mediaUrl} type={p.mediaType} edits={p.edits} videoRef={videoRef} controls={false} muted autoPlay loop
+            src={p.mediaUrl} type={p.mediaType} edits={p.edits} videoRef={videoRef} controls={false} muted autoPlay loop lazy
             fit="contain" mediaMaxHeight={560}
             style={{ background: '#000', pointerEvents: 'none' }}
           />
@@ -437,3 +434,7 @@ export default function PostCard({ post, onOpenProfile, onDeleted }) {
     </div>
   );
 }
+
+// Re-render only when this post (or a callback) actually changed — the feed hands out stable callbacks and
+// keeps the old object for unchanged posts (perf/feedMerge.js), so untouched cards cost nothing per refresh.
+export default memo(PostCard, (a, b) => a.post === b.post && a.onOpenProfile === b.onOpenProfile && a.onDeleted === b.onDeleted && a.onSync === b.onSync);

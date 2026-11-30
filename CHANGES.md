@@ -1,3 +1,49 @@
+## CHEX 3D pets — soft fur + artist-model pipeline
+- **Soft fur:** the pointed triangular fur locks are now wide, rounded, flat-lying tufts with surface-following normals and root colours blended into the coat. Same rig, clips and face layer; GLBs ~+15% size (~510 KB before `pets:optimize`). `petDefs.json` version 2 (cache-bust).
+- **Pipeline for authored models:** `npm run pets:import -- file.glb petId [--install]` validates a GLB against the rig/clip/budget contract (`docs/PET_ART_DIRECTION.md`) and installs it. Reference art saved in `docs/pets/reference/`.
+- Reference previews of the 9 pets (idle, curious, sad) in `frontend/scripts/pets/previews/`. Still stylised procedural models, not a match for the reference art; that needs artist-made textured models via the pipeline above.
+
+## CHEX pet — stands ON TOP of the menu bar (bug fix)
+- **Bug:** on phones the pet was drawn about one pet-height *below* its box, so it sat on / behind the bottom bar and half off the screen. Cause: an empty block-level WebGL `<canvas>` (left over from boot, before the 2D sprite was chosen) sat in the same box and pushed the sprite's SVG down.
+- **Fix:** the canvas is removed as soon as a 2D pet / fallback is used, is `position:absolute` (out of the layout flow) and hidden for sprite/fallback modes; the sprite fills its box. The pet now stands 2px above the bar's top edge (was 8px), and the drag-to-reposition maths uses the same value.
+- Verified in a real browser against the real app (390x800 phone: pet feet at y=723, bar top at y=726; desktop too). New test in `test/owl.test.jsx`.
+- Files: `owl/OwlCompanion.jsx`, `owl/owl.css`.
+
+## CHEX pet — logo summon + remembers "sent away"
+- **Home now has a CHEX logo** (top of the feed). Tap = scroll to top; **long-press = call the pet back** (same `data-owl-home` hook as the Home icon, so the click after a long-press never navigates).
+- **"Sent away" is remembered** (`chex.owl.away`): after a double-tap (or "bye") the pet stays gone after a reload / sign-in; only a long-press on the logo / Home icon (or `chex:owl-open`) brings it back. Settings changes and presence switches no longer pull it back by themselves.
+- Files: `pages/Feed.jsx`, `styles.css`, `owl/OwlCompanion.jsx`, `owl/owlStore.js`, `test/owl.test.jsx` (+1 test), `OWL.md`.
+
+## CHEX OWL — premium 3D AI companion
+- **Spec round 2:** welcome wave on first landing, owl **points at circled content** (Circle-to-Ask), small celebratory jump, notifications glide in from the left edge (visit mode), **interruption policy** (8 s cooldown, 4 per 5 min, held while typing, merged bursts), *Hide details in bubbles* privacy option, Auto never defaults to Ultra, owl **pauses rendering while you scroll / tap / type**, owl chunk + three.js not downloaded when the owl is off, GPU + WebGL context released when switched off for good. Real-app before/after benchmark in `OWL.md` (`scripts/owl/app-bench.py`).
+- **Four real 3D owls** (Hoot, Frost, Sage, Nova): skinned GLB models (~148 KB each, meshopt-compressed, 4 draw calls, no textures) with 15 baked clips plus a procedural face/beak layer. Fly in and land beside the chat, listen, think, speak, explain, five emotions, sleep, wave and fly away.
+- **Replaces the falling emoji** for notifications (glass bubble with Explain / Open). The emoji rain still runs when the owl is off. Tap the owl for a mini assistant (text + voice, English + Tamil, explain screen / picture / circled content). Hold to drag it; it avoids the nav rail / bar and the chat panel.
+- **Real-state sync:** the beak, ears and gestures follow the app's actual speech-synthesis, microphone and AI-streaming events (`announce.js`, `ChexAI`, `Codex`, `CircleAsk` emit them).
+- **Performance:** one shared WebGL renderer; lazy chunks; render loop stops when asleep / hidden / off-page; Eco / Normal / Ultra + Auto with a slow-device governor; 2D SVG fallback; Data Saver skips 3D. Entry bundle +2.9 KB gzip; three.js (149 KB gzip) now loads after idle (it was page-only before).
+- Privacy: mic only on tap, owl chats not saved, redacted screen text only, pictures only after explicit Explain, reduced motion respected.
+- Settings → CHEX Owl. Docs: `OWL.md`. Tests: `test/owl.test.jsx` (27). New dev-only deps: `@gltf-transform/*`, `meshoptimizer`. Existing tests: no new failures (same 12 as before).
+
+## CHEX SMOOTH v2 — feed windowing, lazy modules, leaner API
+- **three.js no longer loads at startup.** `PostCard` imported the 3D viewer statically, so 149 KB gzip of three.js was preloaded on every launch. It is now lazy (loads when a 3D post is on screen). Entry bundle 887 KB -> 640 KB (272 -> 199 KB gzip). Games, Settings, Admin, Coins, Stickies, DuoSync, Codex, CHEX AI and Circle to Ask are code-split too; Games/Settings/Stickies/Coins are prefetched when idle (not on Saver, slow networks or low-end devices).
+- **Feed windowing** (`components/FeedItem.jsx`): cards far from the screen are replaced by an empty box of their exact measured height, so DOM, images, videos, 3D and timers stay flat however far you scroll. Margin depends on device tier. Never unmounts a card that has focus or open UI (comments, menus, editors, share sheet). Cards sync local changes (likes, saves, edits) up to the list, so they come back unchanged.
+- **Fewer re-renders:** PostCard / ReelFeedCard are memoised with stable callbacks; live refreshes keep the old object for unchanged posts (`perf/feedMerge.js`), so only changed cards render. Refreshes are skipped while the tab is hidden.
+- **One shared IntersectionObserver** (`perf/viewport.js`) instead of two per card.
+- **Feed fixes:** stale responses (fast Following/For You switch) can no longer overwrite the current tab; pages are de-duplicated; next page prefetches near the end ("Load more" stays as fallback); a failed first load shows "Try again" instead of an endless spinner.
+- **Media:** feed/grid images load lazily and decode async; feed videos fetch metadata only and start when on screen; the blurred reel backdrop stops repainting when paused and is hidden on slow devices.
+- **Runtime CSS flags** (`perf/runtime.js`): `data-scrolling` pauses decorative infinite animations while the page moves; `data-page-hidden` pauses all animation in the background. Nothing changes while idle.
+- **API client:** identical simultaneous GETs share one network call (each caller gets its own copy; no caching).
+- **Backend:** gzip/deflate compression (SSE excluded); year-long immutable caching for UUID-named uploads (others 5 min, revalidated); index on `reel_likes(reel_id)` (like-counts were a full table scan) and `reels(user_id, created_at)`; prepared-statement cache for post/reel DTOs.
+- Tests: `perfInfra`, `feedItem`, `feedPerf`, `apiDedupe` (frontend, 31) and `perfBackend` (4, includes a real-server header check).
+- No UI, theme or feature removed. New dependency: `compression` (backend).
+
+## CHEX DUOSYNC — replaces Private space
+- **Removed** the Private space (hidden second profile, private gallery, moved chats, "Save to private gallery" buttons). Moved chats return to Messages and the old hidden profiles are deactivated (data kept) on boot.
+- **New DuoSync** (Orbit / nav entry "DuoSync"): link two accounts with a one-time code; **both people must explicitly consent**; connection status is always visible; either can disconnect at any time (history and previews are erased).
+- A connected partner can open the other's account with **full access except messaging**: chats/messages are visible live but sending, replying, reacting and calling are disabled — enforced on the server (view token re-checked per request, request gate, message-send guard, view-only socket). Viewing leaves no read receipts.
+- **Live online activity** and **notifications for deleted messages, photos and videos**, with deleted-content previews in the activity history (private store, member-only endpoint, erased on disconnect).
+- New: `backend/src/duosync.js`, `duosyncSession.js`, `legacyPrivateSpace.js`, `middleware/duosyncGate.js`, `routes/duosync.js`, `frontend/src/pages/DuoSync.jsx`, `components/DuoSyncChip.jsx`, `duosyncUi.js`, `duosync.css`, `docs/DUOSYNC.md`, tests `duosync.test.mjs` / `duosync.test.jsx`.
+- Touched only where the feature needs it: auth middleware, index.js, messages.js (read-only guards, capture), posts/reels/stories delete handlers (capture), stories view receipt, Codex, accountService, schema.sql, and the Private entries in App/Orbit/Settings/Profile/Reels/PostCard/Messages.
+
 ## CHEX ORBIT — Customize menu tab
 - New **Customize** button in Orbit's header opens a glass panel with two tabs: **Cards** (what sits on the ring) and **Quick actions** (what the orb shows).
 - Reorder with ↑ / ↓, hide with −, add with ＋. Any CHEX module can become a ring card: Games, Learn, 3D, Notes, Private, Coins and Settings (Admin only for admins). 3 to 12 cards, at least 2 quick actions. Changes apply live behind the panel; Escape closes only the panel.

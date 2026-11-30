@@ -13,7 +13,7 @@ import PostModal from '../components/PostModal.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { updateCodexContext } from '../codexContext.js';
 
-export default function Profile({ username, initialView, onConsumeInitialView, onOpenMessage, onOpenSettings, onOpenProfile, onOpenPrivateSpace }) {
+export default function Profile({ username, initialView, onConsumeInitialView, onOpenMessage, onOpenSettings, onOpenProfile }) {
   const { user: me, setUser } = useAuth();
   const [profile, setProfile] = useState(null);
   const [fsVideo, setFsVideo] = useState(null); // reel opened full screen from saved/history lists
@@ -204,9 +204,6 @@ export default function Profile({ username, initialView, onConsumeInitialView, o
 
   return (
     <div>
-      {profile.isSelf && onOpenPrivateSpace && !me?.isPrivate && (
-        <button type="button" className="btn-primary" style={{ width: '100%', marginBottom: 12 }} onClick={onOpenPrivateSpace}>🔒 Private space</button>
-      )}
       <ProfileStudio
         profile={profile}
         isSelf={profile.isSelf}

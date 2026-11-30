@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, MAX_CHAT_MEDIA_BYTES } from '../api.js';
+import { api, MAX_CHAT_MEDIA_BYTES, inDuoSync } from '../api.js';
 import { useIsOnline } from '../presence.jsx';
 import Avatar from '../components/Avatar.jsx';
 import { useAuth } from '../AuthContext.jsx';
@@ -18,7 +18,6 @@ import EditedMedia from '../components/EditedMedia.jsx';
 import PostModal from '../components/PostModal.jsx';
 import ActionSheet, { ConfirmSheet } from '../components/ActionSheet.jsx';
 import { useLongPress } from '../components/useLongPress.js';
-import { saveToPrivate } from '../privateSave.js';
 import { GroupAvatar, GroupInfoSheet, NewGroupSheet, groupTitle } from '../components/GroupSheets.jsx';
 
 function otherParticipant(convo, myId) {
@@ -125,11 +124,13 @@ function MessageBubble({ message, mine, myId, quick, onQuickChange, onChanged, o
   const [reactError, setReactError] = useState('');
   const pressRef = useRef(null);                          // { timer, x, y } while a finger/button is down
   const longPressedRef = useRef(false);                   // swallow the click that follows a long press
+  const readOnly = inDuoSync();   // DuoSync view: chats are view-only (the server refuses every write as well)
   const reactions = message.reactions || [];
   const myReaction = reactions.find(r => r.user_id === myId)?.emoji || null;
 
   // emoji = react (replaces my previous one); null, or the one I already have = remove it.
   const react = async (emoji) => {
+    if (readOnly) return;
     setPicking(false); setReactError('');
     try {
       const res = !emoji || emoji === myReaction ? await api.unreactMessage(message.id) : await api.reactMessage(message.id, emoji);
@@ -243,16 +244,17 @@ function MessageBubble({ message, mine, myId, quick, onQuickChange, onChanged, o
         <div className="react-chips" style={{ justifyContent: mine ? 'flex-end' : 'flex-start' }}>
           {grouped.map(g => (
             <button key={g.emoji} type="button" className={`react-chip${g.mine ? ' mine' : ''}`} aria-label={`${g.emoji} ${g.count}${g.mine ? ', yours — tap to remove' : ''}`}
-              onClick={() => (g.mine ? react(null) : react(g.emoji))}>{g.emoji}{g.count > 1 ? ` ${g.count}` : ''}</button>
+              disabled={readOnly} onClick={() => (g.mine ? react(null) : react(g.emoji))}>{g.emoji}{g.count > 1 ? ` ${g.count}` : ''}</button>
           ))}
         </div>
       )}
       {reactError && <div className="bubble-error">{reactError}</div>}
       {picking && <ReactionPicker quick={quick} current={myReaction} onPick={react} onClose={() => setPicking(false)} onQuickChange={onQuickChange} />}
       {menu && (
-        <ActionSheet title="Message" header={emojiRow} onClose={() => setMenu(false)} actions={[
+        <ActionSheet title="Message" header={readOnly ? undefined : emojiRow} onClose={() => setMenu(false)} actions={readOnly ? [
           message.content && { key: 'copy', label: 'Copy', icon: '📋', onClick: copyText },
-          message.mediaUrl && (message.mediaKind === 'image' || message.mediaKind === 'photo' || message.mediaKind === 'video') && { key: 'private', label: 'Save to private gallery', icon: '🔒', onClick: () => saveToPrivate({ url: message.mediaUrl, kind: message.mediaKind === 'video' ? 'video' : 'image', name: message.mediaName || '', source: 'chat' }) },
+        ] : [
+          message.content && { key: 'copy', label: 'Copy', icon: '📋', onClick: copyText },
           { key: 'pin', label: message.pinned ? 'Unpin' : 'Pin', icon: '📌', onClick: togglePin },
           mine && message.mediaKind !== 'audio' && !message.mediaUrl && !message.share && { key: 'edit', label: 'Edit', icon: '✏️', onClick: () => { setDraft(message.content); setEditing(true); } },
           { key: 'me', label: 'Delete for me', icon: '🗑️', danger: true, hint: 'Others still see it', onClick: deleteForMe },
@@ -300,6 +302,7 @@ function ConvoRow({ convo, active, myId, onOpen, onMenu }) {
 
 export default function Messages({ startWithUsername, onConsumeStart, onOpenReel, onJoinGame }) {
   const { user } = useAuth();
+  const readOnly = inDuoSync();   // DuoSync view: read chats live, but no sending / replying / reacting / calling
   const [conversations, setConversations] = useState(null);
   const [requests, setRequests] = useState(null);
   const [activeId, setActiveId] = useState(null);
@@ -339,7 +342,8 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
     setRequests(res.requests);
   };
   // Opening chats / seeing requests clears their badge on the menu.
-  const markRead = (types) => api.markMessageNotificationsRead(types).then(() => window.dispatchEvent(new Event('chex:refresh-counts'))).catch(() => {});
+  // (A DuoSync view never marks anything as read or sends typing / seen signals — the owner has not read it.)
+  const markRead = (types) => readOnly ? Promise.resolve() : api.markMessageNotificationsRead(types).then(() => window.dispatchEvent(new Event('chex:refresh-counts'))).catch(() => {});
 
   useEffect(() => { loadConversations(); loadRequests(); markRead(['message_request']); }, []);
 
@@ -369,7 +373,7 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
         setMessages(m => [...m, msg]);
         setTimeout(() => markRead(['message']), 400); // you're looking at it, so it's read
         // Keep this chat's unread badge at zero while it's open, then refresh the list.
-        api.markConversationRead(activeId).catch(() => {}).finally(loadConversations);
+        (readOnly ? Promise.resolve() : api.markConversationRead(activeId).catch(() => {})).finally(loadConversations);
         return;
       }
       loadConversations();
@@ -583,24 +587,9 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
       group && { key: 'info', label: 'Group info', icon: 'ℹ️', onClick: () => { openConversation(c.id); setGroupInfo(true); } },
       !self && { key: 'mute', label: c.muted ? 'Unmute' : 'Mute', icon: c.muted ? '🔔' : '🔕', hint: c.muted ? undefined : 'No alerts for this chat',
         onClick: () => runChat(() => (c.muted ? api.unmuteChat(c.id) : api.muteChat(c.id)), c.muted ? 'Unmuted' : 'Muted — you won\'t get alerts for this chat') },
-      // Second space: move this person's chat there (normal app) / rename or move it back (inside the second space).
-      other && !c.inSpace && !user.isPrivate && { key: 'space', label: 'Move to second space', icon: '🔒', hint: 'Hidden here · shown only in your second space',
-        onClick: () => {
-          const typed = window.prompt(`Display name for @${other.username} in your second space.\nThe username stays the same, the display name must be different from “${other.displayName}”.`, '');
-          if (typed === null) return;
-          runChat(() => api.privateMoveChat(c.id, typed), `Moved to your second space as “${typed.trim()}”`);
-        } },
-      c.inSpace && { key: 'rename', label: 'Change second-space name', icon: '✏️', hint: `@${other?.username || ''} keeps the same username`,
-        onClick: () => {
-          const typed = window.prompt('New display name for this chat in your second space:', c.spaceName || '');
-          if (typed === null) return;
-          runChat(() => api.privateRenameChat(c.id, typed), 'Name changed');
-        } },
-      c.inSpace && { key: 'back', label: 'Move back to normal chats', icon: '↩️', hint: 'Shows again in your normal Messages page',
-        onClick: () => runChat(async () => { await api.privateMoveBack(c.id); if (activeId === c.id) closeChat(); }, 'Moved back to your normal chats') },
-      other && !c.inSpace && { key: 'restrict', label: c.restricted ? 'Unrestrict' : 'Restrict', icon: '🚷', hint: c.restricted ? undefined : 'Quiet their messages & comments',
+      other && { key: 'restrict', label: c.restricted ? 'Unrestrict' : 'Restrict', icon: '🚷', hint: c.restricted ? undefined : 'Quiet their messages & comments',
         onClick: () => runChat(() => (c.restricted ? api.unrestrict(other.username) : api.restrict(other.username)), c.restricted ? `${name} is no longer restricted` : `${name} is restricted`) },
-      other && !c.inSpace && { key: 'block', label: c.blocked ? 'Unblock' : 'Block', icon: '⛔', danger: !c.blocked,
+      other && { key: 'block', label: c.blocked ? 'Unblock' : 'Block', icon: '⛔', danger: !c.blocked,
         onClick: () => (c.blocked ? runChat(() => api.unblock(other.username), `${name} is unblocked`) : setConfirm({ kind: 'block', convo: c })) },
       group
         ? { key: 'leave', label: 'Leave group', icon: '🚪', danger: true, onClick: () => setConfirm({ kind: 'leave', convo: c }) }
@@ -633,6 +622,7 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
     const now = Date.now();
     if (on && now - lastTypingSent.current < 2000) return;
     lastTypingSent.current = on ? now : 0;
+    if (readOnly) return;
     try { connectSocket().emit('typing', { conversationId: activeId, typing: on }); } catch { /* offline */ }
   };
   const typingNames = Object.keys(typingIds).filter(id => typingIds[id] && id !== user.id).map(id => memberById(id)?.displayName || memberById(id)?.username || 'Someone');
@@ -677,7 +667,7 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
       <div className="glass-card msg-list-col">
         <div className="msg-list-head">
           <h2 className="msg-title">Messages</h2>
-          <button type="button" className="msg-new-group" onClick={() => setNewGroup(true)} aria-label="Create a group chat"><span aria-hidden="true">👥</span> New group</button>
+          {!readOnly && <button type="button" className="msg-new-group" onClick={() => setNewGroup(true)} aria-label="Create a group chat"><span aria-hidden="true">👥</span> New group</button>}
         </div>
         <div className="msg-search-wrap">
           <input
@@ -699,7 +689,7 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
           )}
         </div>
 
-        {requests?.length > 0 && (
+        {!readOnly && requests?.length > 0 && (
           <div style={{ padding: '0 14px 10px' }}>
             <div style={{ fontSize: 12, color: 'var(--text-low)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Message requests</div>
             {requests.map(r => (
@@ -765,11 +755,11 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
                   </div>}
               {activeId && (
                 <div className="chat-actions">
-                  {!isSelfChat && !groupChat && !activeConvo?.blocked && !activeConvo?.inSpace && <>
+                  {!readOnly && !isSelfChat && !groupChat && !activeConvo?.blocked && <>
                     <button className="chat-icon-btn" aria-label="Voice call" onClick={() => requestStartCall(activeId, 'voice')}>📞</button>
                     <button className="chat-icon-btn" aria-label="Video call" onClick={() => requestStartCall(activeId, 'video')}>🎥</button>
                   </>}
-                  {activeConvo && <button className="chat-icon-btn" aria-label="Chat options" onClick={() => setMenuFor(activeConvo)}>⋯</button>}
+                  {!readOnly && activeConvo && <button className="chat-icon-btn" aria-label="Chat options" onClick={() => setMenuFor(activeConvo)}>⋯</button>}
                 </div>
               )}
             </div>
@@ -824,6 +814,8 @@ export default function Messages({ startWithUsername, onConsumeStart, onOpenReel
                 <div>You blocked {chatPartner.displayName || chatPartner.username}. You can't message each other.</div>
                 <button type="button" className="btn-ghost" disabled={working} onClick={() => runChat(() => api.unblock(chatPartner.username), `${chatPartner.displayName || chatPartner.username} is unblocked`)}>Unblock</button>
               </div>
+            ) : readOnly ? (
+              <div className="duo-readonly-note" role="note">👁 DuoSync view — chats are view-only. Sending, replying, reacting and calling are turned off.</div>
             ) : (
             <form className="chat-input-row" onSubmit={send}>
               {!recording && <div className="attach-fab-wrap">

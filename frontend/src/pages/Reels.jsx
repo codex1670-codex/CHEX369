@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLive } from '../live.js';
-import { saveToPrivate } from '../privateSave.js';
 import { api } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
 import { useAuth } from '../AuthContext.jsx';
@@ -342,9 +341,6 @@ function ReelCard({ reel, onDeleted, muted, onToggleMute, onSoundBlocked }) {
         </button>
         <button onClick={toggleSave}>
           <span>{r.savedByMe ? '🔖' : '🏷️'}</span>
-        </button>
-        <button onClick={() => saveToPrivate({ url: r.videoUrl, kind: 'video', name: `reel-${r.id}`, source: isPost ? 'post' : 'reel' })} aria-label="Save to private gallery" title="Save to private gallery">
-          <span>🔒</span>
         </button>
       </div>
 

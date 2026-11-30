@@ -1,12 +1,12 @@
-// CHEX SMOOTH — adaptive 60 / 120 FPS engine.
+﻿// CHEX SMOOTH â€” adaptive 60 / 120 FPS engine.
 //
 // What it does
 //   1. Detects what this device can do: real screen refresh rate (measured, not guessed), memory, CPU cores,
 //      data-saver, reduced-motion and battery.
 //   2. Picks a frame target (30 / 60 / 120) and a visual level ('lite' | 'balanced' | 'ultra').
-//   3. Publishes them on <html data-perf="…" data-fps="…"> so CSS can adapt, and via usePerf() for React.
+//   3. Publishes them on <html data-perf="â€¦" data-fps="â€¦"> so CSS can adapt, and via usePerf() for React.
 //   4. Watches real frame times while the person scrolls / drags and steps DOWN if the device can't keep up,
-//      and back UP (slowly) once it can — so a hot or busy phone never stutters.
+//      and back UP (slowly) once it can â€” so a hot or busy phone never stutters.
 //   5. Remembers the result on this device (localStorage), so the next launch is smooth from the first frame
 //      with no re-test.
 //
@@ -24,7 +24,7 @@ const CACHE_TTL = 14 * 24 * 3600 * 1000;      // re-measure every two weeks (or 
 
 // ---------- pure helpers (unit-tested) -------------------------------------------------------------------------
 
-/** Snap a measured frame rate to the nearest real display rate (e.g. 118.7 → 120). */
+/** Snap a measured frame rate to the nearest real display rate (e.g. 118.7 â†’ 120). */
 export function snapRefresh(fps) {
   if (!Number.isFinite(fps) || fps <= 0) return 60;
   return REFRESH_STEPS.reduce((best, r) => (Math.abs(r - fps) < Math.abs(best - fps) ? r : best), REFRESH_STEPS[0]);
@@ -47,18 +47,18 @@ export function classifyDevice({ memory, cores, refresh = 60, stable = false, sa
   if (cores) s += cores >= 8 ? 1 : cores >= 6 ? 1 : cores >= 4 ? 0 : cores >= 3 ? -1 : -2;
   if (refresh >= 90) s += stable ? 2 : 1;           // a screen that really delivers 90/120 Hz is strong evidence of a fast device
   if (saveData || slowNet) s -= 1;
-  if (mobile && !memory && !cores) s -= 0;           // nothing known → stay in the middle
+  if (mobile && !memory && !cores) s -= 0;           // nothing known â†’ stay in the middle
   return s >= 3 ? 'high' : s <= -1 ? 'low' : 'mid';
 }
 
 /**
  * The single place that decides what the app runs at.
- *   mode      – the person's choice: auto | smooth120 | smooth60 | saver
- *   refresh   – measured screen rate
- *   tier      – 'low' | 'mid' | 'high' (classifyDevice)
- *   governor  – { fpsCap?, levelCap? } set by the runtime watchdog when frames are being dropped
- *   saver     – true when the OS asks for less (data-saver, low battery) – only honoured in auto
- *   reduced   – prefers-reduced-motion
+ *   mode      â€“ the person's choice: auto | smooth120 | smooth60 | saver
+ *   refresh   â€“ measured screen rate
+ *   tier      â€“ 'low' | 'mid' | 'high' (classifyDevice)
+ *   governor  â€“ { fpsCap?, levelCap? } set by the runtime watchdog when frames are being dropped
+ *   saver     â€“ true when the OS asks for less (data-saver, low battery) â€“ only honoured in auto
+ *   reduced   â€“ prefers-reduced-motion
  */
 export function resolveProfile({ mode = 'auto', refresh = 60, tier = 'mid', governor = {}, saver = false, reduced = false } = {}) {
   const screen = Math.min(120, Math.max(30, refresh));       // above 120 Hz gives no visible gain for this UI
@@ -86,7 +86,7 @@ export function resolveProfile({ mode = 'auto', refresh = 60, tier = 'mid', gove
 /** Frame targets we actually use. */
 export function snapTarget(fps) { return fps >= 90 ? 120 : fps >= 45 ? 60 : 30; }
 
-/** One step down: 120 → 60 → 30 first, then ultra → balanced → lite. Returns null when there's nothing left to give up. */
+/** One step down: 120 â†’ 60 â†’ 30 first, then ultra â†’ balanced â†’ lite. Returns null when there's nothing left to give up. */
 export function stepDown(cur) {
   if (cur.fps > 60) return { fpsCap: 60 };
   if (cur.level === 'ultra') return { levelCap: 'balanced' };
@@ -143,7 +143,10 @@ function safe(fn, fallback) { try { return fn(); } catch { return fallback; } }
 
 // Smoothness is always automatic now (the manual 60 / 120 / Saver picker was removed from Settings):
 // every page, including small / low-memory phones, gets the best frame rate and the lightest effects it can hold.
-export function loadMode() { return 'auto'; }
+export function loadMode() {
+  const saved = safe(() => JSON.parse(localStorage.getItem(PERF_KEY) || 'null'), null);
+  return MODES.includes(saved?.mode) ? saved.mode : 'auto';
+}
 export function saveMode(mode) {
   const m = MODES.includes(mode) ? mode : 'auto';
   safe(() => localStorage.setItem(PERF_KEY, JSON.stringify({ mode: m })));
@@ -240,7 +243,7 @@ function measureWhenVisible() {
   });
 }
 
-/** Re-test this device now (Settings → "Test my device"). */
+/** Re-test this device now (Settings â†’ "Test my device"). */
 export async function retestDevice() {
   clearPerfCache();
   state.governor = {};
@@ -254,7 +257,7 @@ export async function retestDevice() {
 
 // ---------- runtime governor -------------------------------------------------------------------------------------
 // Samples real frame times in short windows while the person scrolls or drags (the moments jank is felt),
-// never in the background. 2 bad windows in a row → step down. 5 good windows in a row → step back up.
+// never in the background. 2 bad windows in a row â†’ step down. 5 good windows in a row â†’ step back up.
 
 function startGovernor() {
   const WINDOW = 45;              // frames per sample

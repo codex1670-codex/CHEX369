@@ -339,4 +339,13 @@ export function toPublicUser(row) {
   };
 }
 
+// Prepared-statement cache for hot paths (feed DTOs run ~6 small queries per post; re-preparing each one on every call
+// was measurable). better-sqlite3 statements are reusable and re-prepare themselves automatically after schema changes.
+const stmtCache = new Map();
+export function stmt(sql) {
+  let s = stmtCache.get(sql);
+  if (!s) { s = db.prepare(sql); stmtCache.set(sql, s); }
+  return s;
+}
+
 export default db;

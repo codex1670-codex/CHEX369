@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtClock } from './VoiceRecorder.jsx';
+import { addToGallery } from '../gallery.js';
 
 const MAX_VIDEO_SECONDS = 600; // auto-stops at 10:00
 const VIDEO_TYPES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
@@ -28,6 +29,7 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [attempt, setAttempt] = useState(0); // bump to reopen the camera after an error
+  const [saved, setSaved] = useState(false);   // shows "Saved to CHEX Gallery"
   // advanced controls
   const [torchOk, setTorchOk] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -52,15 +54,26 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
     streamRef.current = null;
   }, []);
 
+  // While the camera is open the app underneath is hidden, so the browser doesn't keep painting and
+  // animating it behind the live view (this is what made opening the camera stutter).
+  useEffect(() => {
+    document.body.classList.add('cam-open');
+    return () => document.body.classList.remove('cam-open');
+  }, []);
+
   // (re)start the live view whenever the camera side changes
   useEffect(() => {
     let cancelled = false;
     setReady(false); setError('');
-    (async () => {
+    let raf2 = 0;
+    // Wait two frames so the camera screen is painted first; opening the camera hardware then happens
+    // without blocking the tap that opened it.
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(start); });
+    async function start() {
       try {
         stopStream();
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facing }, width: { ideal: QUALITY[quality][0] }, height: { ideal: QUALITY[quality][1] } },
+          video: { facingMode: { ideal: facing }, width: { ideal: QUALITY[quality][0] }, height: { ideal: QUALITY[quality][1] }, frameRate: { ideal: 30, max: 30 } },
           audio: false, // the microphone is only asked for when a video recording starts
         });
         if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
@@ -73,7 +86,8 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
         setZoom(1); zoomRef.current = 1;
         if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play?.().catch(() => {}); }
         setReady(true);
-        navigator.mediaDevices.enumerateDevices?.().then((d) => { if (!cancelled) setMulti(d.filter((x) => x.kind === 'videoinput').length > 1); }).catch(() => {});
+        const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
+        idle(() => navigator.mediaDevices.enumerateDevices?.().then((d) => { if (!cancelled) setMulti(d.filter((x) => x.kind === 'videoinput').length > 1); }).catch(() => {}));
       } catch (err) {
         if (cancelled) return;
         const n = err?.name;
@@ -81,8 +95,8 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
           : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'No camera found on this device.'
           : 'Could not open the camera. Another app may be using it.');
       }
-    })();
-    return () => { cancelled = true; };
+    }
+    return () => { cancelled = true; cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
   }, [facing, attempt, quality, stopStream]);
 
   // leaving closes the camera and cancels any recording
@@ -99,9 +113,26 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const takePhoto = () => {
+  // Every shot is kept in the CHEX Gallery the moment it is taken (like a phone camera roll).
+  const keep = useCallback(async (file, kind) => {
+    const it = await addToGallery(file, { source: 'camera' });
+    setSaved(!!it);
+    if (it) setTimeout(() => setSaved(false), 2200);
+    return it;
+  }, []);
+  const showShot = (file, blob, kind) => { setShot({ file, url: URL.createObjectURL(blob), kind }); keep(file, kind); };
+
+  const takePhoto = async () => {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return;
+    // Sharpest route first: the camera's own still capture (full sensor resolution, never mirrored).
+    const track = trackRef.current;
+    if (!(zoomCaps && !zoomCaps.hw && zoom > 1) && typeof ImageCapture !== 'undefined' && track?.readyState === 'live') {
+      try {
+        const blob = await new ImageCapture(track).takePhoto();
+        if (blob?.size) { showShot(new File([blob], `photo-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' }), blob, 'image'); return; }
+      } catch { /* fall back to grabbing the frame below */ }
+    }
     const c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
     const z = zoomCaps && !zoomCaps.hw ? zoom : 1; // digital zoom: crop the centre, same as what the preview shows
@@ -110,7 +141,7 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
     c.toBlob((blob) => {
       if (!blob) { setNote('Could not take the photo. Try again.'); return; }
       const file = new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
-      setShot({ file, url: URL.createObjectURL(blob), kind: 'image' });
+      showShot(file, blob, 'image');
     }, 'image/jpeg', 0.92);
   };
 
@@ -145,7 +176,7 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
       // The recorder's type can carry codecs ("video/webm;codecs=vp9,opus"); upload checks want the plain type.
       const baseMime = mime.split(';')[0];
       const file = new File([blob], `video-${Date.now()}.${baseMime.includes('mp4') ? 'mp4' : 'webm'}`, { type: baseMime });
-      setShot({ file, url: URL.createObjectURL(blob), kind: 'video' });
+      showShot(file, blob, 'video');
     };
     recRef.current = rec;
     keepRef.current = false;
@@ -204,9 +235,10 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
 
   return (
     <div className="cam-overlay" data-noswipe role="dialog" aria-modal="true" aria-label="Camera" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
-      {!shot && <video ref={videoRef} className={`cam-video ${facing === 'user' ? 'mirror' : ''}`} autoPlay playsInline muted
-        style={zoomCaps && !zoomCaps.hw && zoom > 1 ? { transform: `${facing === 'user' ? 'scaleX(-1) ' : ''}scale(${zoom})` } : undefined} />}
+      {!shot && <video ref={videoRef} className="cam-video" autoPlay playsInline muted
+        style={zoomCaps && !zoomCaps.hw && zoom > 1 ? { transform: `scale(${zoom})` } : undefined} />}
       {!shot && grid && <div className="cam-grid" aria-hidden><i /><i /><i /><i /></div>}
+      {saved && <div className="cam-saved" role="status">✓ Saved to CHEX Gallery</div>}
       {countdown > 0 && <div className="cam-count" aria-live="assertive">{countdown}</div>}
       {shot && (shot.kind === 'video'
         ? <video className="cam-video" src={shot.url} controls autoPlay playsInline loop />

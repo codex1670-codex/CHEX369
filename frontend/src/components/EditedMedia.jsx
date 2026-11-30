@@ -17,6 +17,7 @@ import { filterCss, mergeFilter } from '../editSettings.js';
 export default function EditedMedia({
   src, type, edits, className, style, videoRef, muted = false, autoPlay = false, loop = true,
   controls = false, onEnded, onDuration, onProgress, onOverlayMove, onOverlayClick, onClick, onError, fit = 'cover', mediaMaxHeight, smartFit = false,
+  lazy = false,   // list/feed use: images load + decode lazily, videos fetch only metadata and start when the card is on screen
 }) {
   const localRef = useRef(null);
   const vref = videoRef || localRef;
@@ -54,11 +55,13 @@ export default function EditedMedia({
     const v = vref.current; const c = bgRef.current;
     if (!v || !c) return;
     const ctx = c.getContext('2d');
-    let raf = 0; let last = 0;
+    let raf = 0; let last = 0; let painted = false;
     const tick = (t) => {
       raf = requestAnimationFrame(tick);
       if (t - last < 120 || v.readyState < 2) return;
-      last = t;
+      if (v.paused && painted) return;   // nothing is moving: keep the last frame, do no work
+      if (document.hidden) return;
+      last = t; painted = true;
       try { ctx.drawImage(v, 0, 0, c.width, c.height); } catch { /* ignore */ }
     };
     raf = requestAnimationFrame(tick);
@@ -143,21 +146,21 @@ export default function EditedMedia({
       onPointerUp={onOverlayMove ? () => { dragRef.current = null; } : undefined}
     >
       {contain && type === 'video' && (
-        <canvas ref={bgRef} width={48} height={48} aria-hidden="true"
+        <canvas className="em-blur-bg" ref={bgRef} width={48} height={48} aria-hidden="true"
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#000', filter: `blur(18px) brightness(0.6) ${filt}`, transform: 'scale(1.3)' }} />
       )}
       {contain && type !== 'video' && (
-        <img src={src} alt="" aria-hidden="true"
+        <img className="em-blur-bg" src={src} alt="" aria-hidden="true" loading={lazy ? 'lazy' : undefined} decoding="async"
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: `blur(18px) brightness(0.6) ${filt}`, transform: 'scale(1.3)' }} />
       )}
       {type === 'video' ? (
         <video
-          ref={vref} src={src} style={mediaStyle} playsInline controls={controls} autoPlay={autoPlay}
+          ref={vref} src={src} style={mediaStyle} playsInline controls={controls} autoPlay={autoPlay && !lazy} preload={lazy ? 'metadata' : undefined}
           muted={muted || !!e.muted} loop={false}
           onLoadedMetadata={onLoadedMetadata} onTimeUpdate={onTimeUpdate} onEnded={onVideoEnded} onError={onError}
         />
       ) : (
-        <img src={src} alt="" style={mediaStyle} onError={onError}
+        <img src={src} alt="" style={mediaStyle} loading={lazy ? 'lazy' : undefined} decoding="async" onError={onError}
           onLoad={(ev) => setNatural({ w: ev.currentTarget.naturalWidth, h: ev.currentTarget.naturalHeight })} />
       )}
       {(e.overlays || []).length > 0 && (

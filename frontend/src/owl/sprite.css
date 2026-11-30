@@ -1,0 +1,78 @@
+/* CHEX companions (SVG). Animated only with transform / opacity, driven by the dock's data-state.
+   Owls  : fly  (wing flap, body lift)      -> states fly / takeoff / land
+   Cats & foxes : RUN (leg cycle, bounce, streaming tail, lean) -> states run / crouch / skid                                     */
+.cmp { width: 100%; height: 100%; display: block; overflow: visible; transition: transform .25s ease; }
+.cmp * { transform-box: fill-box; transform-origin: center; }
+.cmp-all { transform-origin: 50% 100%; animation: cmp-breathe 3.2s ease-in-out infinite; }
+.cmp-eye { animation: cmp-blink 4.6s infinite; }
+.cmp-wing.l { transform-origin: 90% 10%; } .cmp-wing.r { transform-origin: 10% 10%; }
+.cmp-arm.l { transform-origin: 80% 90%; } .cmp-arm.r { transform-origin: 20% 90%; }
+.cmp-tail { transform-origin: 8% 90%; animation: cmp-sway 3.6s ease-in-out infinite; }
+.cmp-head { transform-origin: 50% 90%; }
+.cmp-leg { transform-origin: 50% 20%; }
+.cmp-mouth { transform-origin: 50% 0; }
+.cmp-shadow { transform-origin: 50% 50%; }
+
+/* ---- talking / thinking / listening ---- */
+.owl-dock[data-state="speak"] .cmp-mouth, .owl-dock[data-state="explain"] .cmp-mouth { animation: cmp-talk .26s ease-in-out infinite; }
+.owl-dock[data-state="listen"] .cmp-head { transform: rotate(-9deg); transition: transform .3s; }
+.owl-dock[data-state="think"] .cmp-head { transform: rotate(10deg) translateY(-1px); transition: transform .3s; }
+.owl-dock[data-state="confused"] .cmp-head { animation: cmp-tilt 1s ease-in-out infinite; }
+.owl-dock[data-state="surprised"] .cmp-all { animation: cmp-startle .5s ease-out both; }
+.owl-dock[data-state="explain"] .cmp-wing.r, .owl-dock[data-state="point"] .cmp-wing.l, .owl-dock[data-state="pointL"] .cmp-wing.r,
+.owl-dock[data-state="wave"] .cmp-wing.l, .owl-dock[data-state="wave"] .cmp-arm.l, .owl-dock[data-state="explain"] .cmp-arm.r,
+.owl-dock[data-state="point"] .cmp-arm.l, .owl-dock[data-state="pointL"] .cmp-arm.r { animation: cmp-wave .5s ease-in-out infinite; }
+
+/* ---- happy ---- */
+.owl-dock[data-state="happy"] .cmp-all, .owl-dock[data-state="excited"] .cmp-all, .owl-dock[data-state="celebrate"] .cmp-all, .owl-dock[data-state="welcome"] .cmp-all { animation: cmp-hop .5s ease-in-out infinite; }
+.owl-dock[data-state="happy"] .cmp-wing, .owl-dock[data-state="excited"] .cmp-wing, .owl-dock[data-state="celebrate"] .cmp-wing, .owl-dock[data-state="welcome"] .cmp-wing,
+.owl-dock[data-state="happy"] .cmp-arm, .owl-dock[data-state="excited"] .cmp-arm, .owl-dock[data-state="celebrate"] .cmp-arm, .owl-dock[data-state="welcome"] .cmp-arm { animation: cmp-wave .5s ease-in-out infinite; }
+.owl-dock[data-state="happy"] .cmp-tail, .owl-dock[data-state="excited"] .cmp-tail, .owl-dock[data-state="celebrate"] .cmp-tail { animation: cmp-wag .3s ease-in-out infinite; }
+
+/* ---- OWLS FLY ---- */
+.owl-dock[data-state="fly"] .cmp-owl .cmp-all, .owl-dock[data-state="takeoff"] .cmp-owl .cmp-all { animation: cmp-glide .5s ease-in-out infinite; }
+.owl-dock[data-state="fly"] .cmp-owl .cmp-wing, .owl-dock[data-state="takeoff"] .cmp-owl .cmp-wing, .owl-dock[data-state="land"] .cmp-owl .cmp-wing { animation: cmp-flap .28s ease-in-out infinite; }
+.owl-dock[data-state="fly"] .cmp-owl .cmp-wing.r, .owl-dock[data-state="takeoff"] .cmp-owl .cmp-wing.r, .owl-dock[data-state="land"] .cmp-owl .cmp-wing.r { animation-name: cmp-flap-r; }
+.owl-dock[data-state="fly"] .cmp-owl .cmp-shadow { opacity: .35; transform: scale(.7); }
+.owl-dock[data-state="land"] .cmp-owl .cmp-all { animation: cmp-land .6s ease-out both; }
+
+/* ---- CATS & FOXES RUN ---- */
+.owl-dock[data-state="run"] .cmp-cat .cmp-all, .owl-dock[data-state="run"] .cmp-fox .cmp-all { animation: cmp-run .3s ease-in-out infinite; }
+.owl-dock[data-state="run"] .cmp-leg.l { animation: cmp-step .3s ease-in-out infinite; }
+.owl-dock[data-state="run"] .cmp-leg.r { animation: cmp-step .3s ease-in-out -.15s infinite; }
+.owl-dock[data-state="run"] .cmp-tail { animation: cmp-stream .3s ease-in-out infinite; }
+.owl-dock[data-state="run"] .cmp-arm.l { animation: cmp-pump .3s ease-in-out infinite; }
+.owl-dock[data-state="run"] .cmp-arm.r { animation: cmp-pump .3s ease-in-out -.15s infinite; }
+.owl-dock[data-state="run"] .cmp-mouth { animation: cmp-talk .3s ease-in-out infinite; }
+.owl-dock[data-state="run"][data-face="r"] .cmp { transform: rotate(5deg); }
+.owl-dock[data-state="run"][data-face="l"] .cmp { transform: rotate(-5deg); }
+.owl-dock[data-state="crouch"] .cmp-cat .cmp-all, .owl-dock[data-state="crouch"] .cmp-fox .cmp-all { animation: cmp-crouch .35s ease-out both; }
+.owl-dock[data-state="skid"] .cmp-cat .cmp-all, .owl-dock[data-state="skid"] .cmp-fox .cmp-all { animation: cmp-skid .6s ease-out both; }
+
+/* ---- sleeping ---- */
+.owl-dock[data-state="sleep"] .cmp-all { animation-duration: 5.5s; }
+.owl-dock[data-state="sleep"] .cmp-eye { transform: scaleY(.08); animation: none; }
+.owl-dock[data-state="sleep"] .cmp-head { transform: rotate(7deg) translateY(3px); transition: transform .6s; }
+
+@keyframes cmp-breathe { 50% { transform: scale(1.02, .985); } }
+@keyframes cmp-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+@keyframes cmp-sway { 50% { transform: rotate(9deg); } }
+@keyframes cmp-wag { 50% { transform: rotate(-16deg); } 0%, 100% { transform: rotate(12deg); } }
+@keyframes cmp-talk { 50% { transform: scaleY(1.45); } }
+@keyframes cmp-tilt { 50% { transform: rotate(9deg); } 0%, 100% { transform: rotate(-9deg); } }
+@keyframes cmp-wave { 50% { transform: rotate(18deg); } }
+@keyframes cmp-hop { 50% { transform: translateY(-6px); } }
+@keyframes cmp-startle { 0% { transform: translateY(0) scale(1); } 30% { transform: translateY(-8px) scale(1.06); } 100% { transform: none; } }
+@keyframes cmp-glide { 50% { transform: translateY(-5px) rotate(-2deg); } }
+@keyframes cmp-flap { 0%, 100% { transform: rotate(-30deg); } 50% { transform: rotate(32deg); } }
+@keyframes cmp-flap-r { 0%, 100% { transform: rotate(30deg); } 50% { transform: rotate(-32deg); } }
+@keyframes cmp-land { 0% { transform: translateY(-8px) scale(.96); } 60% { transform: translateY(1px) scale(1.04, .96); } 100% { transform: none; } }
+@keyframes cmp-run { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-9px) rotate(1.5deg); } }
+@keyframes cmp-step { 0%, 100% { transform: translate(-5px, 0) rotate(-26deg); } 50% { transform: translate(5px, -7px) rotate(26deg); } }
+@keyframes cmp-stream { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(10deg); } }
+@keyframes cmp-pump { 0%, 100% { transform: rotate(-24deg); } 50% { transform: rotate(22deg); } }
+@keyframes cmp-crouch { to { transform: scale(1.06, .88); } }
+@keyframes cmp-skid { 0% { transform: translateX(-8px) rotate(-6deg); } 50% { transform: translateX(3px) scale(1.05, .94); } 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) { .cmp *, .cmp { animation: none !important; } }
+html[data-page-hidden] .cmp * { animation-play-state: paused !important; }

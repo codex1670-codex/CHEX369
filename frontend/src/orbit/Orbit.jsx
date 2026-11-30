@@ -495,6 +495,7 @@ function Workspace({ item, data, user, counts, close, navigate }) {
         {data?.list?.length === 0 && <p className="ob-muted">Nothing posted yet.</p>}
       </>}
       <div className="ob-acts">
+        {item.id === 'gallery' && act('Open camera gallery', 'gallery', () => goto('gallery'))}
         {act('Saved posts', 'gallery', () => goto('saved-posts'))}
         {act('Saved reels', 'reels', () => goto('saved-reels'))}
         {item.id === 'profile' && act('Settings', 'gear', () => goto('settings'))}

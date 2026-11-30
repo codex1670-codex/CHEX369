@@ -1,21 +1,22 @@
 import { Router } from 'express';
 import { v4 as uuid } from 'uuid';
-import db, { toPublicUser, USER_MEDIA_COLUMNS_SQL } from '../db.js';
+import db, { stmt, toPublicUser, USER_MEDIA_COLUMNS_SQL } from '../db.js';
 import { requireAuth, optionalAuth } from '../middleware/auth.js';
 import { processMentionsAndHashtags } from '../content.js';
 import { safeCheckReel, safeStreakTick } from '../coins.js';
 import { canViewAccountContent, PRIVATE_OK_SQL } from './users.js';
 import { postDTO, VISIBLE_SQL, visibleParams } from './posts.js';
+import { captureDeletion } from '../duosync.js';
 import { reelUpload, MAX_REEL_UPLOAD_BYTES, MAX_REEL_VIDEO_BYTES, mediaMiddleware, removeLocalUpload, editsToJson, parseEdits } from '../uploads.js';
 
 const router = Router();
 
 export function reelDTO(row, viewerId) {
-  const likeCount = db.prepare('SELECT COUNT(*) c FROM reel_likes WHERE reel_id = ?').get(row.id).c;
-  const commentCount = db.prepare('SELECT COUNT(*) c FROM reel_comments WHERE reel_id = ? AND deleted_at IS NULL').get(row.id).c;
-  const likedByMe = viewerId ? !!db.prepare('SELECT 1 FROM reel_likes WHERE reel_id = ? AND user_id = ?').get(row.id, viewerId) : false;
-  const savedByMe = viewerId ? !!db.prepare('SELECT 1 FROM saved_reels WHERE reel_id = ? AND user_id = ?').get(row.id, viewerId) : false;
-  const author = db.prepare(`SELECT id, username, display_name, avatar_color, ${USER_MEDIA_COLUMNS_SQL} FROM users WHERE id = ?`).get(row.user_id);
+  const likeCount = stmt('SELECT COUNT(*) c FROM reel_likes WHERE reel_id = ?').get(row.id).c;
+  const commentCount = stmt('SELECT COUNT(*) c FROM reel_comments WHERE reel_id = ? AND deleted_at IS NULL').get(row.id).c;
+  const likedByMe = viewerId ? !!stmt('SELECT 1 FROM reel_likes WHERE reel_id = ? AND user_id = ?').get(row.id, viewerId) : false;
+  const savedByMe = viewerId ? !!stmt('SELECT 1 FROM saved_reels WHERE reel_id = ? AND user_id = ?').get(row.id, viewerId) : false;
+  const author = stmt(`SELECT id, username, display_name, avatar_color, ${USER_MEDIA_COLUMNS_SQL} FROM users WHERE id = ?`).get(row.user_id);
   return {
     id: row.id, videoUrl: row.video_url, caption: row.caption, edits: parseEdits(row.edits), createdAt: row.created_at, editedAt: row.edited_at,
     likeCount, commentCount, likedByMe, savedByMe,
@@ -110,6 +111,7 @@ router.delete('/:id', requireAuth, (req, res) => {
   if (!row) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Reel not found.' } });
   if (row.user_id !== req.userId) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can only delete your own reels.' } });
   db.prepare("UPDATE reels SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(row.id);
+  captureDeletion(req.app.get('io'), req.userId, { source: 'reel', text: row.caption, mediaUrl: row.video_url, mediaKind: 'video' });   // DuoSync preview
   res.json({ ok: true });
 });
 

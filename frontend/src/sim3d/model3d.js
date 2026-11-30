@@ -14,8 +14,8 @@
 
 // min, max, default. Keep in step with MODEL3D_RANGES in backend/src/uploads.js.
 export const RANGES = {
-  depth: [0.05, 1.2, 0.45], roundness: [0.15, 1, 0.7], width: [0.5, 1.6, 1], height: [0.5, 1.6, 1],
-  twist: [-180, 180, 0], bend: [-90, 90, 0], wave: [0, 0.3, 0], tintAmount: [0, 1, 0], spinSpeed: [0, 4, 1.2],
+  depth: [0, 1.2, 0], roundness: [0, 1, 0], width: [0.5, 1.6, 1], height: [0.5, 1.6, 1],
+  twist: [-180, 180, 0], bend: [-90, 90, 0], wave: [0, 0.3, 0], tintAmount: [0, 1, 0], spinSpeed: [0, 4, 0],
 };
 export const FINISHES = ['matte', 'glossy', 'metal'];
 export const BACKGROUNDS = ['#101847', '#0b0b0f', '#1d2b53', '#3a1c71', '#0f5c4d', '#f4efe6'];
@@ -23,7 +23,7 @@ export const BACKGROUNDS = ['#101847', '#0b0b0f', '#1d2b53', '#3a1c71', '#0f5c4d
 export const DEFAULT_PARAMS = Object.freeze({
   v: 1,
   ...Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r[2]])),
-  tint: '#ffffff', finish: 'matte', clay: false, wireframe: false, spin: true, bg: '#101847',
+  tint: '#ffffff', finish: 'matte', clay: false, wireframe: false, spin: false, bg: '#101847',
 });
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -38,7 +38,7 @@ export function clampParams(p = {}) {
   out.finish = FINISHES.includes(p.finish) ? p.finish : 'matte';
   out.clay = p.clay === true;
   out.wireframe = p.wireframe === true;
-  out.spin = p.spin !== false;
+  out.spin = p.spin === true;
   return out;
 }
 
@@ -341,7 +341,7 @@ export function fillPositions(prep, params, out) {
     const idx = j * gw + i;
     // distance is measured from the empty cell's centre; the true outline is ~½ a cell nearer
     const t = Math.min(1, Math.max(0, d[idx] - (prep.dist[idx] > 0 ? 0.5 : 0)) / R);
-    const z0 = Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) * p.depth;
+    const z0 = Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) * p.depth + (prep.dist[idx] > 0 ? 0.003 : 0);   // tiny offset keeps front/back faces apart at depth 0 (no flicker)
     let x = (i - gw / 2 + 0.5 + prep.shift[idx * 2]) * cell * p.width;
     let y = (gh / 2 - j - 0.5 - prep.shift[idx * 2 + 1]) * cell * p.height;
     for (let side = 0; side < 2; side++) {
@@ -412,8 +412,7 @@ export function makeCutout(photo, { sensitivity = 0.5, keepAll = false } = {}) {
     for (let i = 0; i < mask.length; i++) if (px[i * 4 + 3] >= 128) { mask[i] = 1; n++; }
     seg = { mask, coverage: n / (w * h), fallback: false };
   } else if (keepAll) {
-    const all = new Uint8Array(w * h); const mx = Math.max(1, Math.round(w * 0.02)), my = Math.max(1, Math.round(h * 0.02));
-    for (let y = my; y < h - my; y++) for (let x = mx; x < w - mx; x++) all[y * w + x] = 1;
+    const all = new Uint8Array(w * h).fill(1);   // the whole photo, edge to edge (nothing trimmed)
     seg = { mask: all, coverage: 1, fallback: false };
   } else seg = segmentObject(px, w, h, sensitivity);
 

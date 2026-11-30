@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import Avatar from './Avatar.jsx';
 import EditedMedia from './EditedMedia.jsx';
 import ShareSheet from './ShareSheet.jsx';
 import { useShareGesture } from '../gestures/useShareGesture.js';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import { observeVisible } from '../perf/viewport.js';
 
 function timeAgo(iso) {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -16,10 +17,11 @@ function timeAgo(iso) {
 
 // A reel shown inside the normal post feed. It looks like a post card with a video, but its like /
 // comment / save buttons use the reel endpoints, because the item is a reel (kind === 'reel').
-export default function ReelFeedCard({ reel, onOpenProfile, onDeleted, onOpenReels }) {
+function ReelFeedCard({ reel, onOpenProfile, onDeleted, onOpenReels, onSync }) {
   const { user } = useAuth();
   const [r, setR] = useState(reel);
   useEffect(() => { setR(reel); }, [reel]);
+  useEffect(() => { if (r !== reel) onSync?.(r); }, [r]);   // eslint-disable-line react-hooks/exhaustive-deps  (keeps the feed list current if this card is windowed out)
   const [comments, setComments] = useState(null);
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState('');
@@ -34,13 +36,11 @@ export default function ReelFeedCard({ reel, onOpenProfile, onDeleted, onOpenRee
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return undefined;
-    const io = new IntersectionObserver(([e]) => {
+    return observeVisible(el, (e) => {
       const v = videoRef.current;
       if (!v) return;
       if (e.intersectionRatio >= 0.6) v.play().catch(() => {}); else v.pause();
     }, { threshold: [0, 0.6] });
-    io.observe(el);
-    return () => io.disconnect();
   }, []);
 
   const toggleLike = async () => {
@@ -73,7 +73,7 @@ export default function ReelFeedCard({ reel, onOpenProfile, onDeleted, onOpenRee
   };
 
   return (
-    <div className="glass-card post-card" ref={wrapRef}>
+    <div className="glass-card post-card" ref={wrapRef} data-keep-mounted={(showComments || sharing || undefined) ? '' : undefined}>
       <div className="post-header" onClick={() => onOpenProfile?.(r.author.username)} style={{ cursor: 'pointer' }}>
         <Avatar user={r.author} size={38} />
         <div>
@@ -88,7 +88,7 @@ export default function ReelFeedCard({ reel, onOpenProfile, onDeleted, onOpenRee
       <div className="post-media-wrap" style={{ margin: '0 -4px 12px', borderRadius: 12, overflow: 'hidden', cursor: onOpenReels ? 'pointer' : 'default' }}
         onClick={() => onOpenReels?.(r.id)} role={onOpenReels ? 'button' : undefined} aria-label="Open in Reels">
         {!failed ? (
-          <EditedMedia src={r.videoUrl} type="video" edits={r.edits} videoRef={videoRef} controls={false} muted autoPlay loop
+          <EditedMedia src={r.videoUrl} type="video" edits={r.edits} videoRef={videoRef} controls={false} muted autoPlay loop lazy
             fit="contain" mediaMaxHeight={560} style={{ background: '#000', pointerEvents: 'none' }} onError={() => setFailed(true)} />
         ) : (
           <div style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--text-mid)' }}>Couldn't load this video.</div>
@@ -115,3 +115,5 @@ export default function ReelFeedCard({ reel, onOpenProfile, onDeleted, onOpenRee
     </div>
   );
 }
+
+export default memo(ReelFeedCard, (a, b) => a.reel === b.reel && a.onOpenProfile === b.onOpenProfile && a.onDeleted === b.onDeleted && a.onOpenReels === b.onOpenReels && a.onSync === b.onSync);

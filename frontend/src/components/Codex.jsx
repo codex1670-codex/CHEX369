@@ -7,6 +7,7 @@ import { getCodexContext } from '../codexContext.js';
 import { applyTheme } from '../theme.js';
 import { launchApp, openExternal } from '../appLauncher.js';
 import { scanControls, pressControl, typeInto, scrollPage, scrollToControl, settle, sleep } from '../uiControls.js';
+import { trackSpeech, emitMic } from '../owl/owlBus.js';
 
 const MAX_STEPS = 8;
 
@@ -422,7 +423,7 @@ export default function Codex({ navigate, goBack, currentUser }) {
     if (!voiceOutRef.current || !window.speechSynthesis || !text || text === HELP) return;
     const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 220);
     const lang = detectScriptLang(clean) || 'en-US';
-    const utter = new SpeechSynthesisUtterance(clean);
+    const utter = trackSpeech(new SpeechSynthesisUtterance(clean), clean);
     utter.lang = lang;
     const voices = window.speechSynthesis.getVoices?.() || [];
     const v = voices.find(x => x.lang === lang) || voices.find(x => x.lang?.startsWith(lang.split('-')[0]));
@@ -737,7 +738,7 @@ export default function Codex({ navigate, goBack, currentUser }) {
     recognition.interimResults = true;   // show words live so you can see it hearing you
     recognition.maxAlternatives = 3;
     let gotFinal = false, failed = false;
-    recognition.onstart = () => { setListening(true); setInterim(''); };
+    recognition.onstart = () => { setListening(true); setInterim(''); emitMic(true, 'codex'); };
     recognition.onresult = (e) => {
       const res = e.results[e.results.length - 1];
       const top = res[0].transcript.trim();
@@ -760,6 +761,7 @@ export default function Codex({ navigate, goBack, currentUser }) {
       micSay(MIC_ERRORS[e.error] || `Voice input stopped (${e.error}). Please try again.`);
     };
     recognition.onend = () => {
+      emitMic(false, 'codex');
       setListening(false);
       setInterim('');
       if (!gotFinal && !failed) micSay("I couldn't catch that. Please try again, a little closer to the mic.");

@@ -5,39 +5,20 @@ import { requireAuth } from '../middleware/auth.js';
 import { isBlocked, isRestricted, canViewAccountContent } from './users.js';
 import { canViewPost } from './posts.js';
 import { notifyMasterOfReport } from '../admin.js';
-import { ownerOf, isShadow, movedChat, movedChatByUsername, mapForShadow, viewerIdFromReq } from '../space.js';
+import { captureDeletion } from '../duosync.js';
+import { currentViewer, READ_ONLY_ERROR } from '../duosyncSession.js';
 import { mediaMiddleware, removeLocalUpload, MAX_MESSAGE_MEDIA_BYTES, MAX_VOICE_NOTE_BYTES } from '../uploads.js';
 
 const router = Router();
 
-// ---- Second space bridge ----
-// A chat the owner moved to the second space (space_chats) is still the owner's own 1-to-1 conversation.
-// While the second space is open, requests about such a chat run as the owner, and every answer is rewritten so
-// the second space sees its own profile + the contact's second-space display name (see space.js).
-const NON_CONVO_FIRST = new Set(['requests', 'conversations', 'self', 'share', 'send', 'send-media', 'theme']);
-function conversationIdOf(req) {
-  let m = /^\/conversations\/([^/]+)/.exec(req.path);
-  if (m && m[1] !== 'group') return m[1];
-  m = /^\/([^/]+)/.exec(req.path);
-  if (m && !NON_CONVO_FIRST.has(m[1])) return db.prepare('SELECT conversation_id c FROM messages WHERE id = ?').get(m[1])?.c || null;
-  return typeof req.body?.conversationId === 'string' ? req.body.conversationId : null;
-}
-router.use((req, res, next) => {
-  const viewer = viewerIdFromReq(req);
-  const owner = viewer ? ownerOf(viewer) : null;
-  if (!owner) return next();
-  req.spaceShadowId = viewer;
-  const send = res.json.bind(res);
-  res.json = (body) => send(mapForShadow(body, viewer));
-  const cid = conversationIdOf(req);
-  if ((cid && movedChat(owner, cid)) || (typeof req.body?.toUsername === 'string' && movedChatByUsername(owner, req.body.toUsername))) req.spaceActAs = owner;
-  next();
-});
+// ---- DuoSync ----
+// A partner looking at this account through DuoSync (req.duosync) can read chats live but never write: the request
+// gate refuses every non-GET under /messages, and sendDirectMessage() below refuses too (second line of defence).
+// Reading must also leave no trace: opening a chat in a view must NOT mark anything as read or send "seen" receipts.
 
-// Realtime event for one participant: a moved chat is delivered to the second space instead of the normal app.
-function emitToParticipant(io, userId, convoId, event, payload) {
-  const moved = movedChat(userId, convoId);
-  io?.to(`user:${moved ? moved.shadow_id : userId}`).emit(event, payload);
+// Realtime event for one participant.
+function emitToParticipant(io, userId, _convoId, event, payload) {
+  io?.to(`user:${userId}`).emit(event, payload);
 }
 
 // Everyone's emoji reaction on a message ([{ user_id, emoji }]), so reactions survive a reload.
@@ -140,9 +121,6 @@ function conversationDTO(row, viewerId) {
     blocked: !!(other && db.prepare('SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?').get(viewerId, other.id)),
     restricted: !!(other && isRestricted(viewerId, other.id)),
     createdAt: row.created_at,
-    // Moved to the second space (only ever shown inside it): the contact's second-space display name.
-    inSpace: !!(viewerId && movedChat(viewerId, row.id)),
-    spaceName: (viewerId && movedChat(viewerId, row.id)?.display_name) || null,
   };
 }
 
@@ -228,18 +206,8 @@ router.get('/conversations', requireAuth, (req, res) => {
     JOIN conversation_participants cp ON cp.conversation_id = c.id
     WHERE cp.user_id = @me
       AND (cp.cleared_at IS NULL OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.deleted_at IS NULL AND m.created_at > cp.cleared_at))`;
-  // Chats moved to the second space never show in the normal list …
-  const own = db.prepare(`${base} AND NOT EXISTS (SELECT 1 FROM space_chats sc WHERE sc.owner_id = @me AND sc.conversation_id = c.id)`).all({ me: req.userId });
-  let list = own.map(r => conversationDTO(r, req.userId));
-  // … they only appear inside the second space, next to that profile's own chats.
-  const owner = ownerOf(req.userId);
-  if (owner) {
-    const moved = db.prepare(`${base} AND EXISTS (SELECT 1 FROM space_chats sc WHERE sc.owner_id = @me AND sc.conversation_id = c.id)`).all({ me: owner });
-    list = list.concat(moved.map(r => conversationDTO(r, owner)));
-    list.sort((a, b) => String(b.lastMessage?.createdAt || b.createdAt).localeCompare(String(a.lastMessage?.createdAt || a.createdAt)));
-  } else {
-    list.sort((a, b) => String(b.lastMessage?.createdAt || b.createdAt).localeCompare(String(a.lastMessage?.createdAt || a.createdAt)));
-  }
+  const list = db.prepare(base).all({ me: req.userId }).map(r => conversationDTO(r, req.userId));
+  list.sort((a, b) => String(b.lastMessage?.createdAt || b.createdAt).localeCompare(String(a.lastMessage?.createdAt || a.createdAt)));
   res.json({ conversations: list });
 });
 
@@ -251,18 +219,22 @@ router.get('/conversations/:id/messages', requireAuth, (req, res) => {
     SELECT m.* FROM messages m WHERE m.conversation_id = @cid AND ${VISIBLE_TO_SQL} AND m.created_at < @cursor
     ORDER BY m.created_at DESC LIMIT 30
   `).all({ cid: req.params.id, viewer: req.userId, cleared: participant.cleared_at || null, cursor });
-  db.prepare("UPDATE conversation_participants SET last_read_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE conversation_id = ? AND user_id = ?")
-    .run(req.params.id, req.userId);
+  // A DuoSync view never marks the chat as read (the owner has not read it).
+  if (!req.duosync) {
+    db.prepare("UPDATE conversation_participants SET last_read_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE conversation_id = ? AND user_id = ?")
+      .run(req.params.id, req.userId);
+  }
   res.json({
     messages: rows.reverse().map(m => messageDTO(m)),
     nextCursor: rows.length === 30 ? rows[0].created_at : null,
     reads: readsFor(req.params.id, req.userId),
   });
-  announceRead(req.app.get('io'), req.params.id, req.userId);
+  if (!req.duosync) announceRead(req.app.get('io'), req.params.id, req.userId);
 });
 
 // I'm looking at this chat: everything in it counts as read (clears its unread badge).
 router.post('/conversations/:id/read', requireAuth, (req, res) => {
+  if (req.duosync) return res.status(403).json({ error: READ_ONLY_ERROR });
   if (!participantRow(req.params.id, req.userId)) return res.status(403).json({ error: { code: 'FORBIDDEN', message: "You don't have access to this conversation." } });
   db.prepare("UPDATE conversation_participants SET last_read_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE conversation_id = ? AND user_id = ?")
     .run(req.params.id, req.userId);
@@ -274,13 +246,9 @@ router.post('/conversations/:id/read', requireAuth, (req, res) => {
 // need to deliver a direct message through the exact same permission sequence.
 // Returns { status: 'sent'|'message_request', ...} — never throws for expected outcomes,
 // only for programmer errors (missing args). Callers must still catch for DB errors.
-export function sendDirectMessage({ fromUserId, toUsername, conversationId, text, io, media = null, share = null, viaShadow = null }) {
-  // Second space: writing in a chat that was moved there means writing in the owner's own chat with that person.
-  if (!viaShadow && isShadow(fromUserId)) {
-    const owner = ownerOf(fromUserId);
-    const mv = conversationId ? movedChat(owner, conversationId) : movedChatByUsername(owner, toUsername);
-    if (mv) { viaShadow = fromUserId; fromUserId = owner; conversationId = mv.conversation_id; toUsername = undefined; }
-  }
+export function sendDirectMessage({ fromUserId, toUsername, conversationId, text, io, media = null, share = null }) {
+  // DuoSync: nothing can be sent from a view session, whichever route or feature (notes, games, Codex…) asks.
+  if (currentViewer()) return { httpStatus: 403, body: { error: READ_ONLY_ERROR } };
   const cleanText = String(text || '').trim().slice(0, 4000);
   if (!cleanText && !media) return { httpStatus: 400, body: { error: { code: 'EMPTY_MESSAGE', message: "There's nothing to send." } } };
 
@@ -305,9 +273,6 @@ export function sendDirectMessage({ fromUserId, toUsername, conversationId, text
       return { httpStatus: 403, body: { error: { code: 'BLOCKED', message: "You can't message this user." } } };
     }
     convo = findDirectConversation(fromUserId, target.id);
-    if (convo && !viaShadow && movedChat(fromUserId, convo.id)) {
-      return { httpStatus: 409, body: { error: { code: 'MOVED_TO_SPACE', message: 'This chat is in your second space. Open your second space to message them.' } } };
-    }
 
     if (!convo && media) {
       return { httpStatus: 403, body: { error: { code: 'REQUEST_PENDING', message: 'Photos, videos and voice notes can be sent once they accept your message request. Send a text message first.' } } };
@@ -344,9 +309,7 @@ export function sendDirectMessage({ fromUserId, toUsername, conversationId, text
 
   const otherParticipants = db.prepare('SELECT user_id, muted FROM conversation_participants WHERE conversation_id = ? AND user_id != ?').all(convo.id, fromUserId);
   otherParticipants.forEach(p => {
-    // A chat moved to the second space notifies the second space only — never the normal app.
-    const moved = movedChat(p.user_id, convo.id);
-    const target = moved ? moved.shadow_id : p.user_id;
+    const target = p.user_id;
     io?.to(`user:${target}`).emit('message:new', dto);
     // Muted chats (and people I restricted) still receive the message but never raise an alert.
     const quiet = p.muted || (convo.type === 'direct' && isRestricted(p.user_id, fromUserId));
@@ -364,7 +327,7 @@ export function sendDirectMessage({ fromUserId, toUsername, conversationId, text
 // instead of a message, and never silently delivers a message the recipient hasn't allowed.
 router.post('/send', requireAuth, (req, res) => {
   const { toUsername, conversationId, text } = req.body || {};
-  const result = sendDirectMessage({ fromUserId: req.userId, toUsername, conversationId, text, io: req.app.get('io'), viaShadow: req.spaceShadowId && req.spaceActAs ? req.spaceShadowId : null });
+  const result = sendDirectMessage({ fromUserId: req.userId, toUsername, conversationId, text, io: req.app.get('io') });
   res.status(result.httpStatus).json(result.body);
 });
 
@@ -380,7 +343,7 @@ router.post('/send-media', requireAuth, mediaMiddleware('messages', ['image', 'v
     seconds: req.media.kind === 'audio' ? Math.min(3600, Math.max(0, Math.round(Number(seconds)) || 0)) : 0 };
   let result;
   try {
-    result = sendDirectMessage({ fromUserId: req.userId, toUsername, conversationId, text, io: req.app.get('io'), media, viaShadow: req.spaceShadowId && req.spaceActAs ? req.spaceShadowId : null });
+    result = sendDirectMessage({ fromUserId: req.userId, toUsername, conversationId, text, io: req.app.get('io'), media });
   } catch (err) {
     removeLocalUpload(media.url);
     throw err;
@@ -635,11 +598,20 @@ router.patch('/:id', requireAuth, (req, res) => {
   res.json({ message: { id: updated.id, content: updated.content, editedAt: updated.edited_at } });
 });
 
+// Who the deleted message was exchanged with (for the DuoSync activity history).
+function chatMeta(msg, userId) {
+  const convo = db.prepare('SELECT type FROM conversations WHERE id = ?').get(msg.conversation_id);
+  if (convo?.type === 'group') return { chat: groupName(msg.conversation_id) || 'Group chat', sentAt: msg.created_at };
+  const other = db.prepare(`SELECT u.display_name, u.username FROM conversation_participants cp JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ? AND cp.user_id != ?`).get(msg.conversation_id, userId);
+  return { chat: other ? (other.display_name || other.username) : 'Notes to self', sentAt: msg.created_at };
+}
+
 router.delete('/:id', requireAuth, (req, res) => {
   const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id);
   if (!msg) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Message not found.' } });
   if (msg.sender_id !== req.userId) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can only delete your own messages.' } });
   db.prepare("UPDATE messages SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(msg.id);
+  captureDeletion(req.app.get('io'), req.userId, { source: 'chat', text: msg.content, mediaUrl: msg.media_url, mediaKind: msg.media_kind, meta: chatMeta(msg, req.userId) });
   const io = req.app.get('io');
   const others = db.prepare('SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?').all(msg.conversation_id, req.userId);
   others.forEach(p => emitToParticipant(io, p.user_id, msg.conversation_id, 'message:deleted', { id: msg.id }));
@@ -652,6 +624,7 @@ router.post('/:id/hide', requireAuth, (req, res) => {
   if (!msg) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Message not found.' } });
   if (!participantRow(msg.conversation_id, req.userId)) return forbidden(res);
   db.prepare('INSERT OR IGNORE INTO message_hidden (message_id, user_id) VALUES (?, ?)').run(msg.id, req.userId);
+  captureDeletion(req.app.get('io'), req.userId, { source: 'chat', text: msg.content, mediaUrl: msg.media_url, mediaKind: msg.media_kind, meta: { ...chatMeta(msg, req.userId), forMeOnly: true } });
   res.json({ ok: true });
 });
 
@@ -683,7 +656,7 @@ router.post('/:id/forward', requireAuth, (req, res) => {
   if (!senderIsParticipant) return res.status(403).json({ error: { code: 'FORBIDDEN', message: "You don't have access to this message." } });
 
   const { toUsername, conversationId } = req.body || {};
-  const result = sendDirectMessage({ fromUserId: req.userId, toUsername, conversationId, text: original.content, io: req.app.get('io'), viaShadow: req.spaceShadowId && req.spaceActAs ? req.spaceShadowId : null });
+  const result = sendDirectMessage({ fromUserId: req.userId, toUsername, conversationId, text: original.content, io: req.app.get('io') });
   if (result.httpStatus < 400 && result.body.message) {
     db.prepare('UPDATE messages SET forwarded_from_id = ? WHERE id = ?').run(original.id, result.body.message.id);
   }
