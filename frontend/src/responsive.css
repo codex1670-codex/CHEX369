@@ -25,7 +25,7 @@ body { touch-action: pan-y pinch-zoom; overscroll-behavior-y: auto; }
 /* Only real pop-ups scroll inside themselves. Inline cards that merely happen to end in "-panel"
    (Phone permissions, Learn, editor side panels) must flow with the page — otherwise each becomes a
    second scroll container that traps your finger ("can't scroll") and shows a double scrollbar. */
-:where([role="dialog"], [class$="-sheet"], [class$="-box"], [class$="-modal"], [class$="-panel"]):where(:not(.perm-panel, .lx-panel, .me-panel)) { max-width: 100%; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+:where([role="dialog"], [class$="-sheet"], [class$="-box"], [class$="-modal"], [class$="-panel"]):where(:not(.perm-panel, .lx-panel, .me-panel, .pets-sheet)) { max-width: 100%; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
 
 /* sticky / fixed controls respect notches and the home bar */
 .nav-bar-mobile { padding-left: max(4px, env(safe-area-inset-left, 0px)); padding-right: max(4px, env(safe-area-inset-right, 0px)); }

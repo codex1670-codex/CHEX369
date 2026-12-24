@@ -175,7 +175,7 @@ export function createPersistence({ uri = process.env.MONGODB_URI, storeFactory 
           try {
             fs.rmSync(tmp, { force: true });
           } catch (cleanupErr) {
-            warn(`could not remove temporary restore file: ${cleanupErr.message}`);
+            warn(`snapshot temp cleanup failed: ${cleanupErr.message}`);
           }
         }      }
       if (count > 0 && result !== 'restored') {

@@ -118,4 +118,4 @@ input[type="file"] { max-width: 100%; }
 /* ---- One page, one scrollbar -------------------------------------------------------------
    Inline cards must never become their own scroller. Belt-and-braces with the exclusion in
    responsive.css: these always flow with the page. */
-.perm-panel, .lx-panel, .me-panel { max-height: none; overflow: visible; overscroll-behavior: auto; }
+.perm-panel, .lx-panel, .me-panel, .pets-sheet { max-height: none; overflow: visible; overscroll-behavior: auto; }
