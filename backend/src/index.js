@@ -39,6 +39,7 @@ import searchRoutes from './routes/search.js';
 import appRoutes from './routes/apps.js';
 import callRoutes from './routes/calls.js';
 import duosyncRoutes from './routes/duosync.js';
+import arRoutes, { initArRooms } from './routes/ar.js';
 import scan3dRoutes from './routes/scan3d.js';
 import { duosyncGate } from './middleware/duosyncGate.js';
 import { installRealtimeMirror, notePresence, viewerSocketOpened, viewerSocketClosed } from './duosync.js';
@@ -154,6 +155,7 @@ app.use('/api/search', apiLimiter, searchRoutes);
 app.use('/api/apps', apiLimiter, appRoutes);
 app.use('/api/calls', apiLimiter, callRoutes);
 app.use('/api/duosync', apiLimiter, duosyncRoutes);   // DuoSync: link two accounts (both consent), view-only chats, live activity
+app.use('/api/ar', apiLimiter, arRoutes);
 app.use('/api/scan3d', apiLimiter, scan3dRoutes);   // CHEX Simulation: 3D Scanning Studio (private projects, jobs)
 const codexLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many Codex requests. Please slow down.' } } });
@@ -200,6 +202,7 @@ const realtime = attachRealtimeAdapter(io); // shares rooms across instances whe
 if (realtime.enabled) console.log('[nexa] Socket.IO Redis adapter enabled');
 attachPush(io); // also send a phone/home-screen push for new notifications & messages
 
+const arRooms = initArRooms(io);
 io.use((socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
@@ -230,6 +233,7 @@ io.on('connection', (socket) => {
     return;
   }
   socket.join(`user:${socket.userId}`);
+  arRooms.attach(socket);
   // Presence: tell everyone when this person comes online / goes offline (unless they hide it).
   const cameOnline = markConnected(socket.userId);
   if (cameOnline && showsOnline(socket.userId)) io.emit('presence:update', { userId: socket.userId, online: true });

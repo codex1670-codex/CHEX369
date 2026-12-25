@@ -211,6 +211,12 @@ export const MAX_CHAT_MEDIA_BYTES = 500 * 1024 * 1024;
 const withClock = (context) => ({ ...(context || {}), clientTz: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
 export const api = {
+  arSeason: () => request('/ar/season'),
+  arAdmin: () => request('/ar/admin'),
+  arDo: (path, body = {}) => request(`/ar/${path}`, { method: 'POST', body }),
+  arRecord: () => request('/ar/record'),
+  arStart: (mode) => request('/ar/start', { method: 'POST', body: { mode } }),
+  arFinish: (runId, counts) => request('/ar/finish', { method: 'POST', body: { runId, counts } }),
   signup: (payload) => request('/auth/signup', { method: 'POST', body: payload }),
   login: (payload) => request('/auth/login', { method: 'POST', body: payload }),
   loginVerify: (payload) => request('/auth/login/verify', { method: 'POST', body: payload }),

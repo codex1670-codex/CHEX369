@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtClock } from './VoiceRecorder.jsx';
 import { addToGallery } from '../gallery.js';
+import { FILTERS, FILTER_GROUPS, createFxRenderer } from './cameraFilters.js';
 
 const MAX_VIDEO_SECONDS = 600; // auto-stops at 10:00
 const VIDEO_TYPES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
@@ -47,6 +48,31 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
   const lastTickRef = useRef(0);
   const pinchRef = useRef(null);
   const zoomRef = useRef(1);
+  const [fx, setFx] = useState('none');
+  const [group, setGroup] = useState('Snapshot');
+  const [amt, setAmt] = useState(1);
+  const canvasRef = useRef(null);
+  const recFxRef = useRef(false); // true while recording the filtered canvas
+  const liveRef = useRef({});
+  liveRef.current = { fx, amt, zoom: zoomCaps && !zoomCaps.hw ? zoom : 1, lock: recording };
+  const filtered = fx !== 'none';
+
+  useEffect(() => {
+    if (!filtered || shot) return undefined;
+    const r = createFxRenderer(canvasRef.current);
+    if (!r) { setNote('Filters are not supported on this device.'); setFx('none'); return undefined; }
+    let raf = 0, last = 0;
+    const loop = (now) => {
+      raf = requestAnimationFrame(loop);
+      if (now - last < 30 || !videoRef.current) return; // about 30 fps, saves battery
+      last = now;
+      const o = liveRef.current;
+      r.draw(videoRef.current, o.fx, o);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [filtered, shot]);
+
   const QUALITY = { hd: [1280, 720], fhd: [1920, 1080], uhd: [3840, 2160] };
 
   const stopStream = useCallback(() => {
@@ -125,6 +151,13 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
   const takePhoto = async () => {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return;
+    if (filtered) {
+      canvasRef.current?.toBlob((blob) => {
+        if (!blob) { setNote('Could not take the photo. Try again.'); return; }
+        showShot(new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' }), blob, 'image');
+      }, 'image/jpeg', 0.92);
+      return;
+    }
     // Sharpest route first: the camera's own still capture (full sensor resolution, never mirrored).
     const track = trackRef.current;
     if (!(zoomCaps && !zoomCaps.hw && zoom > 1) && typeof ImageCapture !== 'undefined' && track?.readyState === 'live') {
@@ -156,7 +189,10 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
     const live = streamRef.current;
     if (!live) return;
     setNote('');
-    let tracks = [...live.getVideoTracks()];
+    recFxRef.current = filtered && !!canvasRef.current?.captureStream;
+    if (filtered && !recFxRef.current) setNote('This browser records video without the filter.');
+    const canvasTracks = recFxRef.current ? canvasRef.current.captureStream(30).getVideoTracks() : [];
+    let tracks = recFxRef.current ? [...canvasTracks] : [...live.getVideoTracks()];
     try { // add sound if the microphone is allowed; otherwise record silent video
       const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       tracks = [...tracks, ...mic.getAudioTracks()];
@@ -168,6 +204,7 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
     chunksRef.current = [];
     rec.ondataavailable = (e) => { if (e.data?.size) chunksRef.current.push(e.data); };
     rec.onstop = () => {
+      canvasTracks.forEach((t) => t.stop());
       tracks.filter((t) => t.kind === 'audio').forEach((t) => t.stop());
       if (!keepRef.current) return;
       const mime = rec.mimeType || type || 'video/webm';
@@ -231,12 +268,17 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
   const onTouchMove = (e) => { if (e.touches.length === 2 && pinchRef.current) applyZoom(pinchRef.current.z * (dist(e.touches) / pinchRef.current.d)); };
   const onTouchEnd = () => { pinchRef.current = null; };
   const retake = () => { setShot(null); setNote(''); setZoom(1); zoomRef.current = 1; if (zoomCaps?.hw) trackRef.current?.applyConstraints({ advanced: [{ zoom: 1 }] }).catch(() => {}); };
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!shot && v && streamRef.current && v.srcObject !== streamRef.current) { v.srcObject = streamRef.current; v.play?.().catch(() => {}); }
+  }, [shot]);
   const use = () => { if (shot) onCapture?.(shot.file); };
 
   return (
     <div className="cam-overlay" data-noswipe role="dialog" aria-modal="true" aria-label="Camera" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
       {!shot && <video ref={videoRef} className="cam-video" autoPlay playsInline muted
-        style={zoomCaps && !zoomCaps.hw && zoom > 1 ? { transform: `scale(${zoom})` } : undefined} />}
+        style={{ opacity: filtered ? 0 : 1, transform: zoomCaps && !zoomCaps.hw && zoom > 1 ? `scale(${zoom})` : undefined }} />}
+      {!shot && filtered && <canvas ref={canvasRef} className="cam-video" />}
       {!shot && grid && <div className="cam-grid" aria-hidden><i /><i /><i /><i /></div>}
       {saved && <div className="cam-saved" role="status">✓ Saved to CHEX Gallery</div>}
       {countdown > 0 && <div className="cam-count" aria-live="assertive">{countdown}</div>}
@@ -272,6 +314,14 @@ export default function CameraCapture({ onCapture, onClose, onFallback, modes = 
       <div className="cam-bottom">
         {!shot ? (
           <>
+            {filtered && <div className="cam-zoom"><span>{Math.round(amt * 100)}%</span><input type="range" min="0.2" max="1" step="0.05" value={amt} onChange={(e) => setAmt(Number(e.target.value))} aria-label="Filter strength" /></div>}
+            <div className="cam-fx-row cam-fx-groups">
+              {Object.keys(FILTER_GROUPS).map((g) => <button type="button" key={g} className={group === g ? 'on' : ''} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>)}
+            </div>
+            <div className="cam-fx-row">
+              {['none', ...FILTER_GROUPS[group]].map((id) => <button type="button" key={id} className={fx === id ? 'on' : ''} aria-pressed={fx === id}
+                disabled={recording && (!recFxRef.current || id === 'none')} onClick={() => setFx(id)}>{FILTERS[id].name}</button>)}
+            </div>
             {modes.length > 1 && (
               <div className="cam-modes" role="tablist" aria-label="Camera mode">
                 {modes.includes('photo') && <button type="button" role="tab" aria-selected={mode === 'photo'} className={mode === 'photo' ? 'on' : ''} disabled={recording} onClick={() => setMode('photo')}>Photo</button>}

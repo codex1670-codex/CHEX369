@@ -1531,3 +1531,31 @@ body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; 
 .home-logo img { width: 34px; height: 34px; border-radius: 50%; filter: drop-shadow(0 0 6px rgba(70,150,255,.5)); pointer-events: none; }
 .home-logo:active { transform: scale(.96); }
 .home-logo:focus-visible { outline: 2px solid var(--violet-bright, #6f95ff); outline-offset: 2px; }
+
+/* CHEX369 Snapshot filter strip */
+.cam-fx-row { display: flex; gap: 8px; overflow-x: auto; max-width: 100%; padding: 4px 12px; scrollbar-width: none; justify-content: safe center; align-self: stretch; }
+.cam-fx-row button { flex: none; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.45); color: #fff; border-radius: 999px; padding: 8px 14px; font-size: 13px; }
+.cam-fx-row button.on { background: #fff; color: #000; }
+.cam-fx-row button:disabled { opacity: .4; }
+.cam-fx-groups button { border: 0; padding: 4px 10px; font-size: 12px; }
+
+/* CHEX369 AR Survival */
+.ar-root { position: fixed; inset: 0; z-index: 10000; overflow: auto; background: #120d24; color: #fff; }
+.ar-root.live { background: transparent; }
+.ar-card { max-width: 420px; margin: 24px auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.ar-hud { height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+.ar-bar { margin: 12px; padding: 12px; border-radius: 18px; background: rgba(18,13,36,.65); backdrop-filter: blur(10px); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ar-bar label { display: flex; flex-direction: column; font-size: 12px; }
+.ar-bar progress { width: 110px; accent-color: #c77dff; }
+.ar-bottom { flex-direction: column; }
+.ar-bottom button { margin: 0 4px; }
+.ar-live { color: #ff6b81; font-size: 12px; }
+
+/* CHEX369 virtual arena */
+.arena-view { position: fixed; inset: 0; }
+.arena-hud { position: relative; pointer-events: none; }
+.arena-hud .ar-bar { pointer-events: auto; }
+.arena-controls { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+.arena-controls button { margin: 4px; }
+.arena-stick { width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); display: grid; place-items: center; touch-action: none; user-select: none; }
+.arena-pick { display: flex; justify-content: space-between; align-items: center; }

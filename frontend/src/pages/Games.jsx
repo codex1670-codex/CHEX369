@@ -5,6 +5,10 @@ import { useAuth } from '../AuthContext.jsx';
 import { connectSocket } from '../socket.js';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import WinCelebration from '../components/WinCelebration.jsx';
+const ArSurvival = lazy(() => import('./ArSurvival.jsx'));
+const Arena = lazy(() => import('./Arena.jsx'));
+const Squad = lazy(() => import('./Squad.jsx'));
+const Season = lazy(() => import('./Season.jsx'));
 import { DotsBoxesBoard, RpsBoard, PigDiceBoard, MemoryBoard, TriviaBoard, WarBoard, HiLoBoard, SimonBoard, TodBoard, EightsBoard } from '../games/onlineBoards.jsx';
 
 // Heavier boards (canvas / real-time / solo-game duels) load only when a room needs them.
@@ -483,6 +487,10 @@ export default function Games({ initialTab, onConsumeInitialTab, initialJoinCode
   const [joinCode, setJoinCode] = useState('');
   const [joinOpen, setJoinOpen] = useState(false); // room-code box is collapsed into a Join button
   const [error, setError] = useState('');
+  const [arOpen, setArOpen] = useState(false);
+  const [seasonOpen, setSeasonOpen] = useState(false);
+  const [squadOpen, setSquadOpen] = useState(false);
+  const [arenaOpen, setArenaOpen] = useState(false);
   const [room, setRoom] = useState(null);
   const [tournament, setTournament] = useState(null);
   const [openTournaments, setOpenTournaments] = useState(null);
@@ -567,6 +575,14 @@ export default function Games({ initialTab, onConsumeInitialTab, initialJoinCode
   return (
     <div>
       <h2 className="page-title">Game Store</h2>
+      <button type="button" className="btn-primary" style={{ width: '100%', marginBottom: 12 }} onClick={() => setArOpen(true)}>CHEX369 AR Survival: play with your camera</button>
+      <button type="button" className="btn-ghost" style={{ width: '100%', marginBottom: 12 }} onClick={() => setArenaOpen(true)}>CHEX369 Virtual Arena: no camera needed</button>
+      {arenaOpen && <Suspense fallback={null}><Arena onClose={() => setArenaOpen(false)} /></Suspense>}
+      <button type="button" className="btn-ghost" style={{ width: '100%', marginBottom: 12 }} onClick={() => setSquadOpen(true)}>CHEX369 Squad Match: 2 to 4 players</button>
+      {squadOpen && <Suspense fallback={null}><Squad onClose={() => setSquadOpen(false)} /></Suspense>}
+      <button type="button" className="btn-ghost" style={{ width: '100%', marginBottom: 12 }} onClick={() => setSeasonOpen(true)}>CHEX369 Season and guild</button>
+      {seasonOpen && <Suspense fallback={null}><Season onClose={() => setSeasonOpen(false)} /></Suspense>}
+      {arOpen && <Suspense fallback={null}><ArSurvival onClose={() => setArOpen(false)} /></Suspense>}
 
       <div className="feed-tabs">
         <button className={tab === 'discover' ? 'active' : ''} onClick={() => setTab('discover')}>Discover</button>
