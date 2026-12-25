@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>CHEX Owl dock lab (dev only)</title>
+<style>
+ :root{--bg-deep:#0b1020;--text-hi:#fff;--text-mid:#aab}
+ body{margin:0;font:14px system-ui;background:#161a2e;color:#eee;min-height:100vh}
+ .nav-rail{position:fixed;left:0;top:0;bottom:0;width:76px;background:#232842;display:none;flex-direction:column;gap:10px;padding:10px;box-sizing:border-box}
+ .nav-bar-mobile{position:fixed;left:12px;right:12px;bottom:12px;height:60px;background:#232842;border-radius:24px;display:none;align-items:center;justify-content:space-around}
+ @media(min-width:801px){.nav-rail{display:flex}.app{margin-left:76px}}
+ @media(max-width:800px){.nav-bar-mobile{display:flex}}
+ .app{position:fixed;top:0;left:0;right:0;padding:16px}.app button{margin:4px;padding:10px 14px;border-radius:10px;border:1px solid #556;background:#2a2d45;color:#fff}
+ #ctl-bl{position:fixed;left:84px;bottom:8px}
+</style></head>
+<body>
+<nav class="nav-rail"><button>Home</button><button>Chat</button><button>⏻ Log out</button></nav>
+<nav class="nav-bar-mobile"><button>Home</button><button>Chat</button><button>Me</button></nav>
+<div class="app"><h3>Owl dock lab</h3><button id="n1">fake notify</button><button id="open">fake ai-open</button><div id="log"></div></div>
+<div id="root"></div>
+<script type="module" src="/src/owl/dockLab.jsx"></script>
+</body></html>

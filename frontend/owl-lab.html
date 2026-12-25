@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CHEX Owl Lab (dev only)</title>
+<style>
+ body{margin:0;font:14px system-ui;background:#1b1d2a;color:#eee;display:flex;flex-wrap:wrap;gap:16px;padding:16px}
+ #stage{width:420px;height:420px;background:linear-gradient(160deg,#2b2f4a,#161826);border-radius:16px;display:grid;place-items:center}
+ canvas{width:360px;height:360px}
+ button,select{font:inherit;margin:2px;padding:6px 10px;border-radius:8px;border:1px solid #556;background:#2a2d45;color:#fff;cursor:pointer}
+ pre{background:#0d0e17;padding:10px;border-radius:10px;min-width:300px;white-space:pre-wrap}
+ .row{max-width:520px}
+</style></head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div class="row"><h3>CHEX Owl Lab</h3>
+ <div id="owls"></div><div id="tiers"></div><div id="states"></div>
+ <div><button id="talk">toggle talking</button><button id="pulse">word pulse</button><button id="hid">simulate hidden</button></div>
+ <pre id="hud">loading…</pre></div>
+<script type="module" src="/src/owl/lab.js"></script>
+</body></html>
