@@ -1559,3 +1559,10 @@ body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; 
 .arena-controls button { margin: 4px; }
 .arena-stick { width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); display: grid; place-items: center; touch-action: none; user-select: none; }
 .arena-pick { display: flex; justify-content: space-between; align-items: center; }
+
+/* CHEX369 Location Hunt */
+.geo-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.geo-item { position: fixed; transform: translate(-50%, -50%); background: none; border: 0; color: #fff; display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0 6px 6px rgba(0,0,0,.6)); }
+.geo-item small { font-size: 12px; text-shadow: 0 0 4px #000; }
+.geo-top { position: relative; }
+.geo-bottom { position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-between; }

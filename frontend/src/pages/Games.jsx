@@ -8,6 +8,7 @@ import WinCelebration from '../components/WinCelebration.jsx';
 const ArSurvival = lazy(() => import('./ArSurvival.jsx'));
 const Arena = lazy(() => import('./Arena.jsx'));
 const Squad = lazy(() => import('./Squad.jsx'));
+const GeoHunt = lazy(() => import('./GeoHunt.jsx'));
 const Season = lazy(() => import('./Season.jsx'));
 import { DotsBoxesBoard, RpsBoard, PigDiceBoard, MemoryBoard, TriviaBoard, WarBoard, HiLoBoard, SimonBoard, TodBoard, EightsBoard } from '../games/onlineBoards.jsx';
 
@@ -488,6 +489,7 @@ export default function Games({ initialTab, onConsumeInitialTab, initialJoinCode
   const [joinOpen, setJoinOpen] = useState(false); // room-code box is collapsed into a Join button
   const [error, setError] = useState('');
   const [arOpen, setArOpen] = useState(false);
+  const [geoOpen, setGeoOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
   const [squadOpen, setSquadOpen] = useState(false);
   const [arenaOpen, setArenaOpen] = useState(false);
@@ -582,6 +584,8 @@ export default function Games({ initialTab, onConsumeInitialTab, initialJoinCode
       {squadOpen && <Suspense fallback={null}><Squad onClose={() => setSquadOpen(false)} /></Suspense>}
       <button type="button" className="btn-ghost" style={{ width: '100%', marginBottom: 12 }} onClick={() => setSeasonOpen(true)}>CHEX369 Season and guild</button>
       {seasonOpen && <Suspense fallback={null}><Season onClose={() => setSeasonOpen(false)} /></Suspense>}
+      <button type="button" className="btn-ghost" style={{ width: '100%', marginBottom: 12 }} onClick={() => setGeoOpen(true)}>CHEX369 Location Hunt: walk and collect</button>
+      {geoOpen && <Suspense fallback={null}><GeoHunt onClose={() => setGeoOpen(false)} /></Suspense>}
       {arOpen && <Suspense fallback={null}><ArSurvival onClose={() => setArOpen(false)} /></Suspense>}
 
       <div className="feed-tabs">
