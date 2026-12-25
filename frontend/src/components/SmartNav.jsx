@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const KEY = 'chex_recent_pages';
-const GAMES = [['ar', '📷', 'AR Survival', 'camera game'], ['geo', '📍', 'Location Hunt', 'walk gps camera game'], ['arena', '🏟️', 'Arena', '3d game'], ['squad', '👥', 'Squad', 'multiplayer friends game'], ['season', '🏆', 'Season', 'guild missions']];
+const GAMES = [['tag', '⚔️', 'Live Arena', 'multiplayer shoot opponent location game'], ['shoot', '🎯', 'Drone Strike', 'shooting shooter camera game'], ['ar', '📷', 'AR Survival', 'camera game'], ['geo', '📍', 'Location Hunt', 'walk gps camera game'], ['arena', '🏟️', 'Arena', '3d game'], ['squad', '👥', 'Squad', 'multiplayer friends game'], ['season', '🏆', 'Season', 'guild missions']];
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 export default function SmartNav({ open, route, pages, onGo }) {

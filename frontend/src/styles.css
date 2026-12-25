@@ -1589,3 +1589,34 @@ body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; 
 .perm-panel { gap: 6px; }
 .perm-row { font-size: 13px; }
 .perm-done { position: sticky; bottom: 0; width: 100%; }
+
+/* CHEX369 Drone Strike */
+.ar-root.shoot { overflow: auto; }
+.shoot-view { position: fixed; inset: 0; pointer-events: none; }
+.shoot-hud { position: fixed; inset: 0; color: #fff; text-shadow: 0 0 4px #000; }
+.shoot-top { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 14px; border-radius: 16px; background: rgba(18,13,36,.6); font-size: 13px; }
+.shoot-top progress { width: 70px; margin-left: 6px; accent-color: #c77dff; }
+.shoot-cross { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 44px; pointer-events: none; }
+.shoot-left { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 12px; display: flex; gap: 8px; }
+.shoot-left button { border: 1px solid rgba(255,255,255,.4); background: rgba(18,13,36,.7); color: #fff; border-radius: 999px; padding: 10px 14px; }
+.shoot-fire { position: absolute; right: max(20px, env(safe-area-inset-right, 0px)); bottom: 20px; width: 104px; height: 104px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,59,107,.85); color: #fff; font-size: 20px; font-weight: 700; touch-action: none; user-select: none; }
+.shoot-turn { display: none; }
+@media (orientation: portrait) { .shoot-turn { display: block; position: absolute; top: 64%; left: 0; right: 0; text-align: center; } }
+.hub-row { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+
+/* CHEX369 Live Arena */
+.tag-foe { position: absolute; top: 42%; transform: translateX(-50%); font-size: 46px; color: #ff6b81; display: flex; flex-direction: column; align-items: center; }
+.tag-foe small { font-size: 13px; color: #fff; }
+.tag-info { position: absolute; left: 12px; right: 12px; bottom: 140px; text-align: center; }
+
+/* CHEX369 first-person view */
+.pov-gun { position: absolute; right: 16%; bottom: -8px; width: min(34vw, 260px); pointer-events: none; transform-origin: 100% 100%; transition: transform .25s; }
+.pov-gun.kick { animation: pov-kick .18s ease-out; }
+.pov-gun.reload { transform: translateY(45%) rotate(18deg); }
+.pov-flash { position: absolute; left: 4%; top: 6%; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(#fff, #7df9ff 40%, transparent 70%); opacity: 0; animation: pov-fade .12s; }
+.pov-bolt { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: #7df9ff; box-shadow: 0 0 18px 8px #7df9ff; opacity: 0; pointer-events: none; animation: pov-bolt .16s ease-out; }
+.pov-hit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-style: normal; font-size: 64px; color: #ffd166; opacity: 0; pointer-events: none; animation: pov-fade .3s; }
+.pov-hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 30px #ff1f4b; opacity: 0; animation: pov-fade .5s; }
+@keyframes pov-kick { 40% { transform: translate(14px, 16px) rotate(5deg); } }
+@keyframes pov-fade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pov-bolt { from { opacity: 1; transform: translate(160px, 130px) scale(2); } to { opacity: .6; transform: translate(-50%, -50%) scale(.4); } }

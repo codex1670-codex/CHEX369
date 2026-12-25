@@ -4,13 +4,18 @@ import { requireAuth } from '../middleware/auth.js';
 import { initAr, startRun, finishRun, profile, leaderboard } from '../arProgress.js';
 import { createArRooms } from '../arRooms.js';
 import * as season from '../arSeason.js';
+import { createArTag } from '../arTag.js';
 import { isMaster } from '../admin.js';
 
 initAr(db);
 season.initSeason(db);
 let rooms;
 // called once from index.js, which owns the Socket.IO server
-export const initArRooms = (io) => (rooms = createArRooms({ db, io, allowed: (uid) => season.setting(db, 'squad', true) && !season.isBanned(db, uid) }));
+export const initArRooms = (io) => {
+  rooms = createArRooms({ db, io, allowed: (uid) => season.setting(db, 'squad', true) && !season.isBanned(db, uid) });
+  const tag = createArTag({ db, io, allowed: (uid) => !season.isBanned(db, uid) });
+  return { attach: (socket) => { rooms.attach(socket); tag.attach(socket); } };
+};
 const router = Router();
 router.use(requireAuth);
 const bad = (res, message) => res.status(400).json({ error: { code: 'BAD_REQUEST', message } });

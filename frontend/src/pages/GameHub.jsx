@@ -2,6 +2,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 
 const MODES = [
+  { id: 'shoot', icon: '🎯', name: 'Drone Strike', hint: 'Live camera shooter', Screen: lazy(() => import('./ShooterGame.jsx')) },
+  { id: 'tag', icon: '⚔️', name: 'Live Arena', hint: 'Tag up to 20 players', Screen: lazy(() => import('./TagArena.jsx')) },
   { id: 'ar', icon: '📷', name: 'AR Survival', hint: 'Items on your floor', Screen: lazy(() => import('./ArSurvival.jsx')) },
   { id: 'geo', icon: '📍', name: 'Location Hunt', hint: 'Walk and collect', Screen: lazy(() => import('./GeoHunt.jsx')) },
   { id: 'arena', icon: '🏟️', name: 'Arena', hint: 'No camera needed', Screen: lazy(() => import('./Arena.jsx')) },
