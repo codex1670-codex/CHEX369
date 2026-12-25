@@ -66,6 +66,8 @@ function setNavDir(dir) {
 const HOLD_GESTURE = { search: 'searchHold' };
 
 // `label` is the full name (tooltip + screen readers). `short` is the one word shown on screen.
+import SmartNav from './components/SmartNav.jsx';
+
 const NAV = [
   { key: 'feed', label: 'Home', short: 'Home', icon: '🏠' },
   { key: 'search', label: 'Search', short: 'Find', icon: '🔍' },
@@ -509,6 +511,8 @@ export default function App() {
       </Suspense>
       <DuoSyncChip onOpen={() => navigate('mylife')} />
       <GestureHub navigate={navigate} user={user} route={route} />
+      <SmartNav open={fabOpen} route={route} pages={[...NAV, ...MORE.filter((m) => !m.action && (!m.adminOnly || user.isAdmin))]}
+        onGo={(p) => { setFabOpen(false); go(p.key); }} />
       <StickyAlerts onOpen={() => navigate('stickies')} />
       <AlarmRinger />
       <EmojiRain />

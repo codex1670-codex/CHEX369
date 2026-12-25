@@ -1566,3 +1566,26 @@ body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; 
 .geo-item small { font-size: 12px; text-shadow: 0 0 4px #000; }
 .geo-top { position: relative; }
 .geo-bottom { position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-between; }
+
+/* CHEX369 game hub: its own dark glass, so text stays readable on every theme */
+.hub { margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.hub-main, .hub-tile { border: 1px solid rgba(255,255,255,.18); background: rgba(24,16,48,.86); color: #fff; border-radius: 18px; }
+.hub-main { display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-align: left; background: linear-gradient(120deg, #3b1d6e, #7a2f7d); }
+.hub-main small { display: block; font-size: 12px; opacity: .85; }
+.hub-main b { font-size: 17px; }
+.hub-go { margin-left: auto; }
+.hub-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hub-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; font-size: 11px; }
+.hub-icon { font-size: 22px; }
+
+/* CHEX369 smart navigator */
+.smart-nav { position: fixed; z-index: 10001; top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 480px; margin: 0 auto; padding: 10px; border-radius: 18px; background: rgba(24,16,48,.94); color: #fff; }
+.smart-nav input { width: 100%; box-sizing: border-box; border-radius: 12px; border: 0; padding: 10px 12px; background: #fff; color: #171022; }
+.smart-nav small { display: block; margin: 8px 2px 6px; opacity: .8; }
+.smart-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.smart-row button { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: #fff; border-radius: 999px; padding: 7px 12px; font-size: 13px; }
+/* compact pop-up sheet */
+.perm-sheet { max-height: 78vh; padding-top: 14px; }
+.perm-panel { gap: 6px; }
+.perm-row { font-size: 13px; }
+.perm-done { position: sticky; bottom: 0; width: 100%; }
