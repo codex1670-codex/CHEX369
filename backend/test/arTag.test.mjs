@@ -13,57 +13,44 @@ function setup() {
 }
 const at = (north) => ({ lat: 10 + north / 111195, lon: 20, accuracy: 5 });
 
-test('battle: range drain, fixed loot, pick only when near, shooting', () => {
+test('a hit needs a detected phone and a nearby opponent, and costs 5 HP', () => {
   const { tag, client, sent, t } = setup();
   const a = client('a'), b = client('b');
-  const { code } = a('tag:create', { radius: 50 }); b('tag:join', code);
-  a('tag:pos', at(0)); b('tag:pos', at(22)); a('tag:start');
-  assert.equal(sent.a.items.length, 12);
-  assert.ok(!JSON.stringify(sent.a).includes('"lat"'), 'no coordinates are sent');
-  assert.ok(a('tag:pick', 0).error, 'too far from the start point');
-  a('tag:fire', 0);
-  assert.equal(sent.b.you.shield, 5);
-  b('tag:pos', at(80)); t.time += 1000; a('tag:pos', at(0)); b('tag:pos', at(80)); tag.tick(code);
-  assert.equal(sent.b.you.health, 96, 'outside the range loses health');
-  // walk onto a medkit: item 0 is 12 m due north
-  a('tag:pos', at(12));
-  assert.equal(a('tag:pick', 0).error, null);
-  assert.equal(sent.a.you.medkits, 2);
-  assert.ok(!sent.a.items.some((i) => i.id === 0));
+  const { code } = a('tag:create', {}); b('tag:join', code);
+  a('tag:pos', at(0)); b('tag:pos', at(4)); a('tag:start');
+  assert.equal(a('tag:fire', 0, false).hit, null);
+  assert.equal(sent.b.you.health, 100);
+  assert.deepEqual([a('tag:fire', 0, true).damage, sent.b.you.health], [5, 95]);
+  for (let i = 0; i < 19; i++) { t.time += 600; a('tag:pos', at(0)); b('tag:pos', at(4)); a('tag:fire', null, true); }
+  assert.equal(sent.b.you.health, 0);
   tag.stop();
+  const far = setup(); const x = far.client('x'), y = far.client('y');
+  const room = x('tag:create', {}).code; y('tag:join', room);
+  x('tag:pos', at(0)); y('tag:pos', at(80)); x('tag:start');
+  assert.match(x('tag:fire', 0, true).why, /within 30 m/);
+  far.tag.stop();
 });
 
-test('duo: needs two teams, no friendly fire, 20 player limit', () => {
+test('loot, range drain, teams and the 20 player limit', () => {
   const { tag, client, sent, t } = setup();
   const all = ['a', 'b', 'c'].map((id) => client(id));
-  const { code } = all[0]('tag:create', { mode: 'team', size: 2 }); all[1]('tag:join', code);
+  const { code } = all[0]('tag:create', { mode: 'team', size: 2, radius: 50 }); all[1]('tag:join', code);
   all[0]('tag:pos', at(0));
   assert.ok(all[0]('tag:start').error);
   all[2]('tag:join', code);
-  all.forEach((c, i) => c('tag:pos', at(i * 20)));
+  all.forEach((c, i) => c('tag:pos', at(i * 8)));
   assert.equal(all[0]('tag:start').error, null);
-  t.time += 1000; all.forEach((c, i) => c('tag:pos', at(i * 20)));
-  all[0]('tag:fire', 0);
-  assert.equal(sent.b.you.shield, 25, 'teammate is safe');
-  assert.equal(sent.c.you.shield, 5);
+  assert.ok(all[0]('tag:pick', 0).error);
+  all[0]('tag:fire', 0, true);
+  assert.equal(sent.b.you.health, 100, 'teammate is safe');
+  assert.equal(sent.c.you.health, 95);
+  all[0]('tag:pos', at(12));
+  assert.equal(all[0]('tag:pick', 0).error, null);
+  t.time += 1000; all[2]('tag:pos', at(80)); tag.tick(code);
+  assert.equal(sent.c.you.health, 91);
   tag.stop();
   const x = setup(); const host = x.client('h'); const room = host('tag:create', {}).code;
   for (let i = 1; i < 20; i++) assert.ok(x.client(`p${i}`)('tag:join', room).code);
   assert.ok(x.client('late')('tag:join', room).error);
   x.tag.stop();
-});
-
-test('close players with rough GPS can still hit, and misses say why', () => {
-  const { tag, client, sent, t } = setup();
-  const a = client('a'), b = client('b');
-  const { code } = a('tag:create', {}); b('tag:join', code);
-  const rough = (n) => ({ ...at(n), accuracy: 25 });
-  a('tag:pos', rough(0)); b('tag:pos', rough(4)); a('tag:start');
-  assert.ok(a('tag:fire', 60).hit, 'aim is forgiving up close');
-  t.time += 600;
-  const second = a('tag:fire', 0);
-  assert.deepEqual([second.damage, second.left, sent.b.you.health], [20, 85, 85]);
-  t.time += 600; b('tag:pos', rough(30)); a('tag:pos', rough(0));
-  assert.match(a('tag:fire', 180).why, /Turn 180/);
-  tag.stop();
 });

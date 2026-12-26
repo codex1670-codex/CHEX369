@@ -5,6 +5,7 @@ import { connectSocket } from '../socket.js';
 import { cameraHeading, turnTo } from './geoRules.js';
 import Blaster from './Blaster.jsx';
 import ArScene from './ArScene.jsx';
+import { watchForPhone } from './phoneDetect.js';
 
 const LOOT = { medkit: ['🩹', 'Medkit'], coin: ['🪙', 'Coin'], storm: ['🔫', 'Storm rifle'], lance: ['🎯', 'Lance sniper'] };
 const GUN = { pulse: 'Pulse', storm: 'Storm', lance: 'Lance' };
@@ -30,6 +31,8 @@ export default function TagArena({ mode, onClose }) {
   const [msg, setMsg] = useState('');
   const [shot, setShot] = useState(0);
   const [hits, setHits] = useState(0);
+  const [phone, setPhone] = useState(false);
+  const [detector, setDetector] = useState('loading'); // loading | ready | failed
   const orient = useRef(null); // latest phone angles, read every frame by the 3D layer
   const socket = useRef(connectSocket()).current;
 
@@ -53,6 +56,11 @@ export default function TagArena({ mode, onClose }) {
     return () => { socket.off('tag:state', state); socket.off('connect', again); document.removeEventListener('visibilitychange', hide); stop(); };
   }, []);
   useEffect(() => { if (on && video.current) { video.current.srcObject = ref.current.stream; video.current.play().catch(() => {}); } }, [on]);
+  useEffect(() => {
+    if (!on) return undefined;
+    setDetector('loading'); setPhone(false);
+    return watchForPhone(video.current, setPhone, () => setDetector('ready'), () => setDetector('failed'));
+  }, [on]);
   const hurtKey = s ? s.you.health + s.you.shield : 150;
 
   async function enter(join) {
@@ -89,13 +97,13 @@ export default function TagArena({ mode, onClose }) {
   const exit = () => { stop(); setOn(false); setState(null); setPaused(false); setMsg(''); };
   const fire = () => {
     if (paused) return;
-    if (ref.current.heading == null) return setMsg('No compass reading. Move the phone in a figure of eight.');
-    socket.emit('tag:fire', ref.current.heading, (res) => {
+    if (!phone) return;
+    socket.emit('tag:fire', ref.current.heading ?? null, phone, (res) => {
       if (!res) return;
       if (res.why && res.why.startsWith('Your GPS')) return setMsg(res.why);
       setShot((n) => n + 1); tone(ref.current.audio, 800, 100); navigator.vibrate?.(30);
       if (res.hit) { setHits((n) => n + 1); tone(ref.current.audio, 300, 1200); }
-      setMsg(!res.hit ? res.why : res.down ? `You deactivated ${res.hit}` : `Hit ${res.hit} −${res.damage}. Health ${res.left}, shield ${res.shield}`);
+      setMsg(!res.hit ? res.why : res.down ? `You deactivated ${res.hit}` : `Hit ${res.hit} −${res.damage} HP. ${res.left} left`);
     });
   };
 
@@ -103,8 +111,9 @@ export default function TagArena({ mode, onClose }) {
   const near = playing && you.gps ? [...s.items].sort((a, b) => a.distance - b.distance).find((i) => i.distance <= you.reach) : null;
   const downed = playing ? s.others.find((o) => o.mate && o.down && o.distance !== null && o.distance <= you.reach) : null;
   const outside = you?.zone && you.zone.distance > s.radius;
-  // the opponent nearest the crosshair that a shot would hit right now
-  const locked = playing && heading != null ? s.others.filter((o) => o.aim != null && Math.abs(turnTo(o.bearing, heading)) <= o.aim).sort((a, b) => Math.abs(turnTo(a.bearing, heading)) - Math.abs(turnTo(b.bearing, heading)))[0] : null;
+  // who a shot would count against: the nearby opponent closest to where you face
+  const angle = (o) => (heading == null ? 0 : Math.abs(turnTo(o.bearing, heading)));
+  const locked = playing && phone ? s.others.filter((o) => o.near).sort((a, b) => angle(a) - angle(b) || a.distance - b.distance)[0] : null;
   const turnWord = (b) => { const t = turnTo(b, heading ?? 0); return heading == null ? '' : Math.abs(t) < 30 ? 'ahead' : t > 0 ? 'to your right' : 'to your left'; };
   const dot = (o, color, key, r = 3) => { const a = ((o.bearing - (heading || 0)) * Math.PI) / 180, d = Math.min(42, (o.distance / s.radius) * 42); return <circle key={key} cx={Math.sin(a) * d} cy={-Math.cos(a) * d} r={r} fill={color} />; };
 
@@ -132,11 +141,11 @@ export default function TagArena({ mode, onClose }) {
             {playing && !paused && <ArScene items={s.items} others={s.others} shot={shot} hits={hits} orient={orient} />}
             <div className="shoot-top">
               <span>● Live · {s?.code}</span>
-              {you && <><span>❤ {you.health}<progress max="100" value={you.health} /></span><span>🛡 {you.shield}</span><span>🪙 {you.coins}</span><span>Score {you.score}</span></>}
+              {you && <><span>❤ {you.health}<progress max="100" value={you.health} /></span><span>🪙 {you.coins}</span><span>Score {you.score}</span></>}
               {playing && <span>{Math.floor(s.left / 60)}:{String(s.left % 60).padStart(2, '0')}</span>}
             </div>
             <div className={`shoot-cross${locked ? ' locked' : ''}`} aria-hidden="true">⊕</div>
-            {locked && <div className="tag-lock">{locked.name} · {locked.distance} m<progress max="100" value={locked.health} />♥ {locked.health} 🛡 {locked.shield}</div>}
+            {locked && <div className="tag-lock">Phone detected · {locked.name}<progress max="100" value={locked.health} />♥ {locked.health}</div>}
             {playing && <Blaster shot={shot} hits={hits} />}
             {hurtKey < 150 && <i key={hurtKey} className="pov-hurt" aria-hidden="true" />}
             {playing && you.zone && (
@@ -148,7 +157,7 @@ export default function TagArena({ mode, onClose }) {
               </svg>
             )}
             <div className="tag-info" role="status">
-              {paused ? 'Paused: you are hidden' : you?.down ? `Deactivated. Back in ${you.down} s` : outside ? `Outside the range! Go back ${you.zone.distance - s.radius} m ${turnWord(you.zone.bearing)}` : you && !you.gps ? 'Waiting for accurate GPS. Stand in the open.' : msg}
+              {detector === 'failed' && playing ? 'Phone detector did not load. Check the internet, then Exit and rejoin.' : detector === 'loading' && playing ? 'Loading phone detector…' : paused ? 'Paused: you are hidden' : you?.down ? `Deactivated. Back in ${you.down} s` : outside ? `Outside the range! Go back ${you.zone.distance - s.radius} m ${turnWord(you.zone.bearing)}` : you && !you.gps ? 'Waiting for accurate GPS. Stand in the open.' : msg}
               {s && !playing && <div>{s.phase === 'end' && <b>Match over. </b>}{[you, ...s.others].sort((a, b) => b.score - a.score).map((p) => `${p.team !== null ? `Team ${p.team + 1} ` : ''}${p.name} ${p.score}`).join(' · ')}<br />{s.others.length + 1} of 20 players · range {s.radius} m{team && ` · teams of ${s.size}`}{!s.host && ' · waiting for the leader'}</div>}
               {s && !playing && s.host && <button type="button" className="btn-primary" onClick={() => socket.emit('tag:start', (r) => setMsg(r?.error || ''))}>Start 7 minute match here</button>}
             </div>
@@ -159,7 +168,7 @@ export default function TagArena({ mode, onClose }) {
               <button type="button" onClick={exit}>Exit</button>
               <button type="button" disabled={!playing || !you?.medkits || you.health >= 100} onClick={() => socket.emit('tag:heal')}>Medkit {you?.medkits ?? 0}</button>
             </div>
-            {playing && <button type="button" className="shoot-fire" disabled={paused || !!you.down} onClick={fire}>Fire<small>{GUN[you.gun]} {you.ammo ?? '∞'}</small></button>}
+            {playing && <button type="button" className="shoot-fire" disabled={paused || !!you.down || !phone} onClick={fire}>Fire<small>{GUN[you.gun]} {you.ammo ?? '∞'}</small></button>}
           </div>
         </>
       )}

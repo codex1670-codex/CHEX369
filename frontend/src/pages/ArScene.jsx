@@ -70,7 +70,7 @@ export default function ArScene({ items, others, shot, hits, orient }) {
       }
       const wanted = [
         ...D.items.map((i) => ({ key: `i${i.id}`, type: i.type, bearing: i.bearing, distance: i.distance, y: -1.1, text: `${i.distance} m`, color: '#fff' })),
-        ...D.others.filter((p) => p.bearing !== null && !p.down).map((p) => ({ key: `p${p.id}`, type: p.mate ? 'mate' : 'foe', bearing: p.bearing, distance: p.distance, y: -.3, text: `${p.name} ♥${p.health} 🛡${p.shield}`, color: p.mate ? '#4ade80' : '#ff8fa5' })),
+        ...D.others.filter((p) => p.bearing !== null && !p.down).map((p) => ({ key: `p${p.id}`, type: p.mate ? 'mate' : 'foe', bearing: p.bearing, distance: p.distance, y: -.3, text: `${p.name} ♥${p.health}`, color: p.mate ? '#4ade80' : '#ff8fa5' })),
       ];
       for (const w of wanted) {
         // true distance is squeezed into 2 to 14 scene metres so far things stay visible
