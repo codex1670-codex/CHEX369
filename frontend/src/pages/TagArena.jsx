@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { connectSocket } from '../socket.js';
 import { cameraHeading, turnTo } from './geoRules.js';
 import Blaster from './Blaster.jsx';
+import ArScene from './ArScene.jsx';
 
 const LOOT = { medkit: ['🩹', 'Medkit'], coin: ['🪙', 'Coin'], storm: ['🔫', 'Storm rifle'], lance: ['🎯', 'Lance sniper'] };
 const GUN = { pulse: 'Pulse', storm: 'Storm', lance: 'Lance' };
@@ -15,9 +16,6 @@ function tone(ctx, from, to) {
   g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .15);
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .15);
 }
-// where something appears in the camera: centre of the screen is where you face
-const place = (bearing, heading) => { const t = turnTo(bearing, heading); return Math.abs(t) > 32 ? null : `${50 + (t / 32) * 45}%`; };
-
 export default function TagArena({ mode, onClose }) {
   const root = useRef(null), video = useRef(null);
   const ref = useRef({ pos: null, paused: false, code: null });
@@ -32,6 +30,7 @@ export default function TagArena({ mode, onClose }) {
   const [msg, setMsg] = useState('');
   const [shot, setShot] = useState(0);
   const [hits, setHits] = useState(0);
+  const orient = useRef(null); // latest phone angles, read every frame by the 3D layer
   const socket = useRef(connectSocket()).current;
 
   const stop = () => {
@@ -70,7 +69,11 @@ export default function TagArena({ mode, onClose }) {
         let h = null;
         if (e.webkitCompassHeading != null) h = (e.webkitCompassHeading + (window.screen.orientation?.angle || window.orientation || 0) + 360) % 360;
         else if (e.absolute && e.alpha != null) h = cameraHeading(e.alpha, e.beta, e.gamma);
-        if (h != null) { r.heading = h; setHeading(h); }
+        if (h == null) return;
+        if (e.beta != null) orient.current = { alpha: e.webkitCompassHeading != null ? 360 - e.webkitCompassHeading : e.alpha, beta: e.beta, gamma: e.gamma };
+        r.heading = h;
+        // the text and radar need far fewer updates than the 3D layer
+        if (performance.now() - (r.drawn || 0) > 80) { r.drawn = performance.now(); setHeading(h); }
       };
       window.addEventListener('deviceorientationabsolute', r.turn);
       window.addEventListener('deviceorientation', r.turn);
@@ -123,14 +126,7 @@ export default function TagArena({ mode, onClose }) {
         <>
           <video ref={video} className="geo-video" playsInline muted />
           <div className={`shoot-hud${outside ? ' tag-out' : ''}`}>
-            {playing && !paused && heading != null && s.items.map((i) => {
-              const left = place(i.bearing, heading);
-              return left && <span key={i.id} className="tag-loot" style={{ left, fontSize: Math.max(18, 62 - i.distance) }}>{LOOT[i.type][0]}<small>{i.distance} m</small></span>;
-            })}
-            {playing && !paused && heading != null && s.others.map((o) => {
-              const left = o.bearing !== null && !o.down && place(o.bearing, heading);
-              return left && <span key={o.id} className={`tag-foe${o.mate ? ' mate' : ''}`} style={{ left }}>{o.mate ? '▼' : '◎'}<small>{o.name} {o.distance} m</small></span>;
-            })}
+            {playing && !paused && <ArScene items={s.items} others={s.others} shot={shot} hits={hits} orient={orient} />}
             <div className="shoot-top">
               <span>● Live · {s?.code}</span>
               {you && <><span>❤ {you.health}<progress max="100" value={you.health} /></span><span>🛡 {you.shield}</span><span>🪙 {you.coins}</span><span>Score {you.score}</span></>}
