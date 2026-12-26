@@ -5,6 +5,7 @@ import { connectSocket } from '../socket.js';
 import { cameraHeading, turnTo } from './geoRules.js';
 import Blaster from './Blaster.jsx';
 import ArScene from './ArScene.jsx';
+import { tuneCamera } from './cameraMatch.js';
 import { readSettings } from './arenaSettings.js';
 import { watchForPhone } from './phoneDetect.js';
 import { TOLERANCE, coverRect, gap } from './hitTest.js';
@@ -35,6 +36,8 @@ export default function TagArena({ mode, onClose }) {
   const [hits, setHits] = useState(0);
   const [seen, setSeen] = useState([]); // phones found in the camera, in video pixels
   const aimApi = useRef(null), stateAt = useRef(0);
+  const [prefsFov] = useState(() => { try { return Number(localStorage.getItem('chex_camera_fov')) || 65; } catch { return 65; } });
+  const stats = useRef({ longFov: prefsFov, fps: 0, calls: 0, light: null, cameraFps: null, xr: 'checking' });
   const [rule, setRule] = useState('target');
   const [prefs] = useState(readSettings);
   const [tolerance, setTolerance] = useState(prefs.tolerance);
@@ -79,7 +82,8 @@ export default function TagArena({ mode, onClose }) {
       await root.current.requestFullscreen?.().catch(() => {});
       window.screen.orientation?.lock?.('landscape').catch(() => {});
       const r = ref.current;
-      r.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      r.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false });
+      tuneCamera(r.stream.getVideoTracks()[0]);
       r.audio = prefs.sound && window.AudioContext ? new AudioContext() : null;
       navigator.wakeLock?.request('screen').then((w) => { r.wake = w; }).catch(() => {});
       r.turn = (e) => {
@@ -139,6 +143,34 @@ export default function TagArena({ mode, onClose }) {
     const v = aimApi.current?.view();
     if (v) fire({ x: e.clientX - v.rect.left, y: e.clientY - v.rect.top });
   };
+  // camera frame rate and WebXR support, for the debug panel
+  useEffect(() => {
+    if (!on) return undefined;
+    navigator.xr?.isSessionSupported('immersive-ar').then((ok) => { stats.current.xr = ok ? 'supported' : 'not supported'; }).catch(() => {});
+    if (!navigator.xr) stats.current.xr = 'not supported';
+    const v = video.current;
+    let n = 0, from = performance.now(), id = 0;
+    const count = (now) => {
+      n += 1;
+      if (now - from >= 1000) { stats.current.cameraFps = Math.round((n * 1000) / (now - from)); n = 0; from = now; }
+      id = v.requestVideoFrameCallback(count);
+    };
+    if (v?.requestVideoFrameCallback) id = v.requestVideoFrameCallback(count);
+    return () => v?.cancelVideoFrameCallback?.(id);
+  }, [on]);
+  const report = () => {
+    const d = stats.current, v = video.current;
+    return [
+      `camera ${v?.videoWidth || 0}×${v?.videoHeight || 0} · ${d.cameraFps ?? '?'} fps`,
+      `render ${d.fps} fps · ${d.calls} draw calls · ${prefs.quality}`,
+      `tracking: ${view?.problem || 'compass and motion ok'} · GPS ${ref.current.pos ? `±${Math.round(ref.current.pos.accuracy)} m` : 'none'}`,
+      `light from camera: ${d.light == null ? 'waiting' : d.light.toFixed(2)} · view angle ${d.longFov}°`,
+      'surfaces: not detected in camera mode',
+      'anchors: GPS positions, no AR anchors',
+      'depth/occlusion: not available in camera mode',
+      `WebXR AR on this phone: ${d.xr}`,
+    ];
+  };
   const probe = useRef(null);
   probe.current = () => setView({ ...aimAtPoint(centre()), size: aimApi.current?.view(), problem: trackingProblem() });
   useEffect(() => {
@@ -180,7 +212,7 @@ export default function TagArena({ mode, onClose }) {
         <>
           <video ref={video} className="geo-video" playsInline muted />
           <div className={`shoot-hud${outside ? ' tag-out' : ''}`} onPointerDown={tap}>
-            {playing && !paused && <ArScene items={s.items} others={s.others} shot={shot} hits={hits} orient={orient} aimApi={aimApi} quality={prefs.quality} />}
+            {playing && !paused && <ArScene items={s.items} others={s.others} shot={shot} hits={hits} orient={orient} aimApi={aimApi} quality={prefs.quality} video={video} stats={stats} />}
             {banner && <div key={banner.id} className={`tag-banner ${banner.title === 'HIT' ? 'good' : ''}`} role="alert">{banner.title}<small>{banner.detail}</small></div>}
             {debug && view?.size && (
               <svg className="tag-debug" width={view.size.width} height={view.size.height}>
@@ -188,7 +220,8 @@ export default function TagArena({ mode, onClose }) {
                 {view.phoneRects.map((r, i) => <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} stroke="#7df9ff" />)}
                 <circle cx={view.size.width / 2} cy={view.size.height / 2} r={TOLERANCE[tolerance]} stroke="#fff" />
                 <text x="12" y="70">{`ray: ${view.target ? `${view.target.exact ? 'intersects' : 'near'} ${s.others.find((o) => o.id === view.target.id)?.distance} m` : 'nothing'} · phones: ${view.phoneRects.length}`}</text>
-                <text x="12" y="88">{`view ${view.size.width}×${view.size.height} @${window.devicePixelRatio}x · ${view.problem || 'tracking ok'}`}</text>
+                <text x="12" y="88">{`view ${view.size.width}×${view.size.height} @${window.devicePixelRatio}x`}</text>
+                {report().map((line, i) => <text key={i} x="12" y={106 + i * 16}>{line}</text>)}
               </svg>
             )}
             <div className="shoot-top">

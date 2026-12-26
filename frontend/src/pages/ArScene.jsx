@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { pickTarget, screenRect } from './hitTest.js';
 import { QUALITY } from './arenaSettings.js';
+import { matchedFov, measureLight } from './cameraMatch.js';
 
 function label(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -42,7 +43,7 @@ function makeKit() {
   return { build, dispose: () => [...Object.values(geo), ...Object.values(mat)].forEach((r) => r.dispose()) };
 }
 
-export default function ArScene({ items, others, shot, hits, orient, aimApi, quality = 'medium' }) {
+export default function ArScene({ items, others, shot, hits, orient, aimApi, quality = 'medium', video, stats }) {
   const host = useRef(null), data = useRef({});
   data.current = { items, others, shot, hits };
 
@@ -51,10 +52,32 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi, qua
     try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: QUALITY[quality].antialias, powerPreference: 'high-performance' }); } catch { return undefined; }
     renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[quality].ratio));
     const level = QUALITY[quality];
-    const shadowGeo = new THREE.CircleGeometry(.45, 24).rotateX(-Math.PI / 2), shadowMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .35, depthWrite: false });
+    const shadowGeo = new THREE.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2), soft = document.createElement('canvas');
+    soft.width = soft.height = 64;
+    { const x = soft.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+    const shadowTex = new THREE.CanvasTexture(soft), shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
     host.current.appendChild(renderer.domElement);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, 1, .1, 100), kit = makeKit();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x334466, 2.6), camera);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x444444, 2), sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(1, 3, 1); scene.add(sky, sun, camera);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // light and reflections are measured from the live camera picture
+    const probe = document.createElement('canvas'); probe.width = 32; probe.height = 16;
+    const pen = probe.getContext('2d', { willReadFrequently: true }), probeTex = new THREE.CanvasTexture(probe);
+    probeTex.mapping = THREE.EquirectangularReflectionMapping; probeTex.colorSpace = THREE.SRGBColorSpace;
+    const pmrem = level.shadows ? new THREE.PMREMGenerator(renderer) : null;
+    let env = null, lit = -1e9, frames = 0, counted = performance.now(), slow = 0;
+    const relight = () => {
+      const v = video?.current;
+      if (!v?.videoWidth) return;
+      pen.drawImage(v, 0, 0, 32, 16);
+      const m = measureLight(pen.getImageData(0, 0, 32, 16).data);
+      const tint = (c) => .6 + .4 * Math.min(1.4, c / Math.max(m.level, .05));
+      sky.color.setRGB(tint(m.r), tint(m.g), tint(m.b)); sky.intensity = .5 + m.level * 2.6; sun.intensity = .2 + m.level * 1.6;
+      renderer.toneMappingExposure = .7 + m.level * .7;
+      if (pmrem) { probeTex.needsUpdate = true; const next = pmrem.fromEquirectangular(probeTex); env?.dispose(); env = next; scene.environment = env.texture; scene.environmentIntensity = .5; }
+      stats.current.light = m.level;
+    };
     // size from the element itself, so rotation, fullscreen and the address bar cannot skew the aim
     const view = { width: 1, height: 1 };
     const resize = () => {
@@ -79,15 +102,29 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi, qua
     const loop = (now) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(.05, (now - last) / 1000); last = now;
-      const o = orient.current, D = data.current;
+      const o = orient.current, D = data.current, v = video?.current;
+      if (v?.videoWidth) {
+        const fov = matchedFov(v.videoWidth, v.videoHeight, view.width, view.height, stats.current.longFov);
+        if (Math.abs(fov - camera.fov) > .05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      }
+      if (now - lit > 700) { lit = now; relight(); }
+      frames += 1;
+      if (now - counted >= 1000) {
+        stats.current.fps = Math.round((frames * 1000) / (now - counted)); stats.current.calls = renderer.info.render.calls;
+        frames = 0; counted = now;
+        // a struggling or hot phone gets a lighter picture instead of a stuttering one
+        slow = stats.current.fps < 24 ? slow + 1 : 0;
+        if (slow === 4 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); }
+      }
       if (o) {
         euler.set(o.beta * rad, o.alpha * rad, -o.gamma * rad, 'YXZ');
         target.setFromEuler(euler).multiply(back).multiply(twist.setFromAxisAngle(zAxis, -(window.screen.orientation?.angle || 0) * rad));
-        camera.quaternion.slerp(target, first ? 1 : 1 - Math.exp(-dt * 18)); first = false;
+        // steady when nearly still, quick when the phone really turns
+        camera.quaternion.slerp(target, first ? 1 : 1 - Math.exp(-dt * (7 + camera.quaternion.angleTo(target) * 120))); first = false;
       }
       const wanted = [
-        ...D.items.map((i) => ({ key: `i${i.id}`, type: i.type, bearing: i.bearing, distance: i.distance, y: -1.1, text: `${i.distance} m`, color: '#fff' })),
-        ...D.others.filter((p) => p.bearing !== null && !p.down).map((p) => ({ key: `p${p.id}`, type: p.mate ? 'mate' : 'foe', bearing: p.bearing, distance: p.distance, y: -.3, text: `${p.name} ♥${p.health}`, color: p.mate ? '#4ade80' : '#ff8fa5' })),
+        ...D.items.map((i) => ({ key: `i${i.id}`, type: i.type, bearing: i.bearing, distance: i.distance, y: -.95, text: `${i.distance} m`, color: '#fff' })),
+        ...D.others.filter((p) => p.bearing !== null && !p.down).map((p) => ({ key: `p${p.id}`, type: p.mate ? 'mate' : 'foe', bearing: p.bearing, distance: p.distance, y: -.35, text: `${p.name} ♥${p.health}`, color: p.mate ? '#4ade80' : '#ff8fa5' })),
       ];
       for (const w of wanted) {
         // true distance is squeezed into 2 to 14 scene metres so far things stay visible
@@ -97,7 +134,7 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi, qua
           if (t) { scene.remove(t.obj); drop(t.tag); }
           t = { type: w.type, obj: kit.build(w.type), text: '', tag: null, born: now };
           t.obj.position.set(x, w.y, z); scene.add(t.obj); things.set(w.key, t);
-          if (level.shadows) { const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.position.y = w.type === 'mate' || w.type === 'foe' ? -.68 : -.42; t.obj.add(sh); }
+          if (level.shadows) { const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.position.y = -1.4 - w.y; t.obj.add(sh); }
         }
         if (t.text !== w.text) {
           if (t.tag) { t.obj.remove(t.tag); drop(t.tag); }
@@ -130,12 +167,13 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi, qua
         const f = fx[i]; f.life -= dt; f.m.position.addScaledVector(f.v, dt);
         if (f.life <= 0) { scene.remove(f.m); fx.splice(i, 1); }
       }
+      things.forEach((t) => { t.obj.visible = !!o; }); // no tracking yet: show nothing rather than guess
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf); sizes.disconnect(); aimApi.current = null;
-      things.forEach((t) => drop(t.tag)); kit.dispose(); boltGeo.dispose(); boltMat.dispose(); sparkGeo.dispose(); sparkMat.dispose(); shadowGeo.dispose(); shadowMat.dispose();
+      things.forEach((t) => drop(t.tag)); kit.dispose(); boltGeo.dispose(); boltMat.dispose(); sparkGeo.dispose(); sparkMat.dispose(); shadowGeo.dispose(); shadowMat.dispose(); shadowTex.dispose(); probeTex.dispose(); env?.dispose(); pmrem?.dispose();
       renderer.dispose(); renderer.domElement.remove();
     };
   }, [orient, quality]);

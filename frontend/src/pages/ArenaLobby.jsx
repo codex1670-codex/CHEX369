@@ -17,6 +17,8 @@ export default function ArenaLobby({ onClose }) {
   }, []);
   useEffect(load, [load]);
   const set = (k, v) => { const next = { ...settings, [k]: v }; setSettings(next); saveSettings(next); };
+  const [fov, setFov] = useState(() => { try { return Number(localStorage.getItem('chex_camera_fov')) || 65; } catch { return 65; } });
+  const tune = (v) => { setFov(v); try { localStorage.setItem('chex_camera_fov', String(v)); } catch { /* not remembered */ } };
   const claim = (id) => api.arDo('claim', { id }).then(load).catch((e) => setError(e.message));
   const pick = (label, key, options) => (
     <label className="arena-pick">{label}<select value={settings[key]} onChange={(e) => set(key, e.target.value)}>{options.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
@@ -35,7 +37,8 @@ export default function ArenaLobby({ onClose }) {
           {pick('Graphics', 'quality', ['low', 'medium', 'high'])}
           {pick('Aim tolerance', 'tolerance', ['strict', 'normal', 'easy'])}
           <label className="arena-pick">Sound<input type="checkbox" checked={settings.sound} onChange={(e) => set('sound', e.target.checked)} /></label>
-          <p>Changes apply to your next match.</p>
+          <label className="arena-pick">Camera view angle {fov}°<input type="range" min="55" max="80" value={fov} onChange={(e) => tune(Number(e.target.value))} /></label>
+          <p>Changes apply to your next match. If objects slide as you turn, try a different view angle.</p>
         </> : !data ? !error && <p className="lobby-load">Loading…</p> : <>
           {tab === 'Profile' && <>
             <div className="lobby-stats">{[['Matches', data.stats.matches], ['Wins', data.stats.wins], ['Best', data.stats.best], ['Total', data.stats.total]].map(([k, v]) => <div key={k}><b>{v}</b>{k}</div>)}</div>

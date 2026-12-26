@@ -1664,3 +1664,6 @@ body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; 
 @keyframes lobby-in { from { opacity: 0; transform: translateY(18px); } }
 @keyframes lobby-idle { 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .lobby-card, .lobby-figure, .lobby-load { animation: none; } }
+
+.geo-video { filter: saturate(1.04) contrast(1.02); }
+.tag-debug text { paint-order: stroke; stroke: #000; stroke-width: 3px; }
