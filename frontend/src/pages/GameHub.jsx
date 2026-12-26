@@ -2,6 +2,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 
 const TagArena = lazy(() => import('./TagArena.jsx'));
+const ArenaLobby = lazy(() => import('./ArenaLobby.jsx'));
 const MODES = [['battle', '⚔️', 'Battle Arena', 'Up to 20 players, everyone for themselves'], ['team', '👥', 'Duo and Squad Arena', 'Team up and revive each other']];
 
 export default function GameHub() {
@@ -24,7 +25,10 @@ export default function GameHub() {
           <span className="hub-icon" aria-hidden="true">{icon}</span><span><b>{name}</b><small>{hint}</small></span><span className="hub-go" aria-hidden="true">▶</span>
         </button>
       ))}
-      {open && <Suspense fallback={null}><TagArena mode={open} onClose={() => setOpen(null)} /></Suspense>}
+      <button type="button" className="hub-main" onClick={() => setOpen('lobby')}>
+        <span className="hub-icon" aria-hidden="true">🏆</span><span><b>Arena Lobby</b><small>Profile, leaders, missions and settings</small></span><span className="hub-go" aria-hidden="true">▶</span>
+      </button>
+      {open && <Suspense fallback={<p role="status">Loading…</p>}>{open === 'lobby' ? <ArenaLobby onClose={() => setOpen(null)} /> : <TagArena mode={open} onClose={() => setOpen(null)} />}</Suspense>}
     </section>
   );
 }

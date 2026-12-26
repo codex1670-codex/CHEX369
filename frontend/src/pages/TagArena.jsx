@@ -5,6 +5,7 @@ import { connectSocket } from '../socket.js';
 import { cameraHeading, turnTo } from './geoRules.js';
 import Blaster from './Blaster.jsx';
 import ArScene from './ArScene.jsx';
+import { readSettings } from './arenaSettings.js';
 import { watchForPhone } from './phoneDetect.js';
 import { TOLERANCE, coverRect, gap } from './hitTest.js';
 
@@ -35,7 +36,8 @@ export default function TagArena({ mode, onClose }) {
   const [seen, setSeen] = useState([]); // phones found in the camera, in video pixels
   const aimApi = useRef(null), stateAt = useRef(0);
   const [rule, setRule] = useState('target');
-  const [tolerance, setTolerance] = useState('normal');
+  const [prefs] = useState(readSettings);
+  const [tolerance, setTolerance] = useState(prefs.tolerance);
   const [debug, setDebug] = useState(false);
   const [view, setView] = useState(null); // what is under the crosshair, refreshed 10 times a second
   const [banner, setBanner] = useState(null);
@@ -78,7 +80,7 @@ export default function TagArena({ mode, onClose }) {
       window.screen.orientation?.lock?.('landscape').catch(() => {});
       const r = ref.current;
       r.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
-      r.audio = window.AudioContext ? new AudioContext() : null;
+      r.audio = prefs.sound && window.AudioContext ? new AudioContext() : null;
       navigator.wakeLock?.request('screen').then((w) => { r.wake = w; }).catch(() => {});
       r.turn = (e) => {
         let h = null;
@@ -178,7 +180,7 @@ export default function TagArena({ mode, onClose }) {
         <>
           <video ref={video} className="geo-video" playsInline muted />
           <div className={`shoot-hud${outside ? ' tag-out' : ''}`} onPointerDown={tap}>
-            {playing && !paused && <ArScene items={s.items} others={s.others} shot={shot} hits={hits} orient={orient} aimApi={aimApi} />}
+            {playing && !paused && <ArScene items={s.items} others={s.others} shot={shot} hits={hits} orient={orient} aimApi={aimApi} quality={prefs.quality} />}
             {banner && <div key={banner.id} className={`tag-banner ${banner.title === 'HIT' ? 'good' : ''}`} role="alert">{banner.title}<small>{banner.detail}</small></div>}
             {debug && view?.size && (
               <svg className="tag-debug" width={view.size.width} height={view.size.height}>

@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { initAr, startRun, finishRun, profile, leaderboard } from '../arProgress.js';
 import { createArRooms } from '../arRooms.js';
 import * as season from '../arSeason.js';
+import { lobby } from '../arLobby.js';
 import { createArTag } from '../arTag.js';
 import { isMaster } from '../admin.js';
 
@@ -29,6 +30,7 @@ router.post('/finish', (req, res) => {
 });
 router.get('/record', (req, res) => res.json(rooms.record(req.userId)));
 const ok = (res) => res.json({ ok: true });
+router.get('/lobby', (req, res) => res.json(lobby(db, req.userId)));
 router.get('/season', (req, res) => res.json(season.overview(db, req.userId)));
 router.post('/claim', (req, res) => (season.claim(db, req.userId, req.body?.id) ? ok(res) : bad(res, 'That reward is not ready.')));
 router.post('/guild/join', (req, res) => { const e = season.joinGuild(db, req.userId, req.body?.name, req.body?.create === true); return e ? bad(res, e) : ok(res); });

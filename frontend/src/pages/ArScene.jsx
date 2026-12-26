@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { pickTarget, screenRect } from './hitTest.js';
+import { QUALITY } from './arenaSettings.js';
 
 function label(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -41,14 +42,16 @@ function makeKit() {
   return { build, dispose: () => [...Object.values(geo), ...Object.values(mat)].forEach((r) => r.dispose()) };
 }
 
-export default function ArScene({ items, others, shot, hits, orient, aimApi }) {
+export default function ArScene({ items, others, shot, hits, orient, aimApi, quality = 'medium' }) {
   const host = useRef(null), data = useRef({});
   data.current = { items, others, shot, hits };
 
   useEffect(() => {
     let renderer;
-    try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' }); } catch { return undefined; }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: QUALITY[quality].antialias, powerPreference: 'high-performance' }); } catch { return undefined; }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[quality].ratio));
+    const level = QUALITY[quality];
+    const shadowGeo = new THREE.CircleGeometry(.45, 24).rotateX(-Math.PI / 2), shadowMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .35, depthWrite: false });
     host.current.appendChild(renderer.domElement);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, 1, .1, 100), kit = makeKit();
     scene.add(new THREE.HemisphereLight(0xffffff, 0x334466, 2.6), camera);
@@ -94,6 +97,7 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi }) {
           if (t) { scene.remove(t.obj); drop(t.tag); }
           t = { type: w.type, obj: kit.build(w.type), text: '', tag: null, born: now };
           t.obj.position.set(x, w.y, z); scene.add(t.obj); things.set(w.key, t);
+          if (level.shadows) { const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.position.y = w.type === 'mate' || w.type === 'foe' ? -.68 : -.42; t.obj.add(sh); }
         }
         if (t.text !== w.text) {
           if (t.tag) { t.obj.remove(t.tag); drop(t.tag); }
@@ -116,7 +120,7 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi }) {
       }
       if (D.hits !== hitCount) {
         hitCount = D.hits;
-        for (let i = 0; i < 18; i++) {
+        for (let i = 0; i < level.sparks; i++) {
           const s = new THREE.Mesh(sparkGeo, sparkMat);
           s.position.copy(aim).multiplyScalar(5); scene.add(s);
           fx.push({ m: s, v: new THREE.Vector3(Math.random() - .5, Math.random() - .3, Math.random() - .5).multiplyScalar(6), life: .45 });
@@ -131,10 +135,10 @@ export default function ArScene({ items, others, shot, hits, orient, aimApi }) {
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf); sizes.disconnect(); aimApi.current = null;
-      things.forEach((t) => drop(t.tag)); kit.dispose(); boltGeo.dispose(); boltMat.dispose(); sparkGeo.dispose(); sparkMat.dispose();
+      things.forEach((t) => drop(t.tag)); kit.dispose(); boltGeo.dispose(); boltMat.dispose(); sparkGeo.dispose(); sparkMat.dispose(); shadowGeo.dispose(); shadowMat.dispose();
       renderer.dispose(); renderer.domElement.remove();
     };
-  }, [orient]);
+  }, [orient, quality]);
 
   return <div ref={host} className="shoot-view" />;
 }
