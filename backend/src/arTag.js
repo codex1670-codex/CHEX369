@@ -26,7 +26,7 @@ export function createArTag({ db, io, now = Date.now, rand = Math.random, allowe
       if (!p.online) continue;
       const live = r.phase === 'play' && fix(p);
       io.to(p.sid).emit('tag:state', {
-        code: r.code, mode: r.mode, size: r.size, radius: r.radius, phase: r.phase, host: r.host === p.id, left: Math.max(0, Math.ceil((r.ends - now()) / 1000)),
+        code: r.code, rule: r.rule, mode: r.mode, size: r.size, radius: r.radius, phase: r.phase, host: r.host === p.id, left: Math.max(0, Math.ceil((r.ends - now()) / 1000)),
         you: { ...summary(r, p), health: p.health, shield: p.shield, coins: p.coins, medkits: p.medkits, gun: p.gun, ammo: p.ammo, down: Math.max(0, Math.ceil((p.downUntil - now()) / 1000)), gps: fix(p), reach: fix(p) ? Math.round(reach(p)) : 0,
           zone: live && r.center ? where(p.pos, r.center) : null },
         others: [...r.players.values()].filter((o) => o !== p).map((o) => ({ ...summary(r, o), mate: mates(p, o), ...(live && active(o) ? where(p.pos, o.pos) : { distance: null, bearing: null }), near: live && near(p, o) })),
@@ -80,18 +80,26 @@ export function createArTag({ db, io, now = Date.now, rand = Math.random, allowe
     i.back = now() + 60_000; // returns to the same place
     return null;
   }
-  function fire(r, me, heading, phone) {
-    const gun = GUNS[me.gun];
+  // aimed: the opponent whose hitbox the shooter's screen ray met. phone: the ray met a phone seen by the camera
+  function fire(r, me, { heading, aimed, phone }) {
+    const gun = GUNS[me.gun], turned = (o) => (Number.isFinite(heading) ? off(heading, bear(me.pos, o.pos)) : 0);
     if (now() - me.shot < gun.wait) return null;
-    if (!phone) return { hit: null, why: 'No phone in your crosshair.' };
-    const turned = (o) => (Number.isFinite(heading) ? off(heading, bear(me.pos, o.pos)) : 0);
-    const target = [...r.players.values()].filter((o) => o !== me && near(me, o)).sort((a, b) => turned(a) - turned(b) || dist(me.pos, a.pos) - dist(me.pos, b.pos))[0];
-    if (!target) return { hit: null, why: `No opponent within ${NEAR} m by GPS.` };
+    const miss = (result, why) => ({ result, hit: null, why });
+    if (r.rule === 'phone' ? !phone : !phone && !aimed) return miss('miss', r.rule === 'phone' ? 'No phone under your aim.' : 'Nothing under your aim.');
     me.shot = now();
     if (me.ammo !== null && --me.ammo <= 0) { me.gun = 'pulse'; me.ammo = null; }
+    let target = aimed ? r.players.get(aimed) : null;
+    if (aimed) {
+      if (!target || target === me || mates(me, target) || target.health <= 0) return miss('miss', 'That is not an opponent.');
+      // the position must still be fresh, in range, and roughly where the shooter faces
+      if (!active(target) || dist(me.pos, target.pos) > gun.range || (dist(me.pos, target.pos) > 10 && turned(target) > 75)) return miss('lost', `${target.name} moved or lost GPS.`);
+    } else {
+      target = [...r.players.values()].filter((o) => o !== me && near(me, o)).sort((a, b) => turned(a) - turned(b))[0];
+      if (!target) return miss('lost', `No opponent within ${NEAR} m by GPS.`);
+    }
     hurt(target, HIT, false); // 5 health per bullet
     me.score += 10 + (target.health === 0 ? 50 : 0);
-    return { hit: target.name, damage: HIT, left: target.health, down: target.health === 0 };
+    return { result: 'hit', hit: target.name, damage: HIT, left: target.health, down: target.health === 0 };
   }
   function leave(uid) {
     const r = roomOf(uid);
@@ -126,7 +134,7 @@ export function createArTag({ db, io, now = Date.now, rand = Math.random, allowe
       if (!allowed(uid)) return reply(cb, { error: 'Arenas are not available to you right now.' });
       leave(uid);
       let code; do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
-      const r = { code, mode: opts?.mode === 'team' ? 'team' : 'battle', size: opts?.size === 4 ? 4 : 2, radius: Math.min(200, Math.max(30, Number(opts?.radius) || 60)), host: null, phase: 'lobby', ends: 0, items: [], center: null, players: new Map() };
+      const r = { code, rule: opts?.rule === 'phone' ? 'phone' : 'target', mode: opts?.mode === 'team' ? 'team' : 'battle', size: opts?.size === 4 ? 4 : 2, radius: Math.min(200, Math.max(30, Number(opts?.radius) || 60)), host: null, phase: 'lobby', ends: 0, items: [], center: null, players: new Map() };
       r.timer = setInterval(() => tick(r), 1000);
       rooms.set(code, r);
       enter(r, cb);
@@ -145,7 +153,13 @@ export function createArTag({ db, io, now = Date.now, rand = Math.random, allowe
       if (p.paused || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && accuracy >= 0)) { p.pos = null; return; }
       p.pos = { lat, lon, accuracy, speed: Number(v.speed) || 0 }; p.seen = now();
     });
-    socket.on('tag:fire', (heading, phone, cb) => { const [r, p] = mine(); if (!can(r, p)) return reply(cb, p && r.phase === 'play' && p.health > 0 ? { hit: null, why: 'Your GPS is not ready, or you are paused.' } : null); reply(cb, fire(r, p, heading === null ? NaN : Number(heading), phone === true)); send(r); });
+    socket.on('tag:fire', (shot, cb) => {
+      const [r, p] = mine();
+      if (!can(r, p)) return reply(cb, p && r.phase === 'play' && p.health > 0 ? { result: 'tracking', why: 'Your GPS is not ready, or you are paused.' } : null);
+      const heading = typeof shot?.heading === 'number' ? shot.heading : NaN;
+      reply(cb, fire(r, p, { heading, aimed: typeof shot?.aimed === 'string' ? shot.aimed : null, phone: shot?.phone === true }));
+      send(r);
+    });
     socket.on('tag:pick', (id, cb) => { const [r, p] = mine(); if (!can(r, p)) return; reply(cb, { error: pick(r, p, id) }); send(r); });
     socket.on('tag:heal', () => {
       const [r, p] = mine();

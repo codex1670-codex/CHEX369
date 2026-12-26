@@ -2,6 +2,7 @@
 // North is -z, east is +x. Positions and rotation are eased so GPS and sensor jitter do not show.
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { pickTarget, screenRect } from './hitTest.js';
 
 function label(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -28,6 +29,7 @@ function makeKit() {
       box(body, len, .14, .1, c); box(body, len * .5, .05, .05, 0x222233, len * .6); box(body, .12, .28, .09, 0x222233, -len * .2, -.18); box(body, .2, .08, .11, 0x7df9ff, .05, .11);
     } else { // player hologram
       const color = type === 'mate' ? 0x4ade80 : 0xff3b6b, o = { transparent: true, opacity: .65 };
+      body.scale.setScalar(1.5);
       mesh(body, 'torso', () => new THREE.CapsuleGeometry(.24, .55, 4, 12), color, 0, 0, 0, o);
       mesh(body, 'head', () => new THREE.SphereGeometry(.18, 16, 12), color, 0, .7, 0, o);
     }
@@ -39,7 +41,7 @@ function makeKit() {
   return { build, dispose: () => [...Object.values(geo), ...Object.values(mat)].forEach((r) => r.dispose()) };
 }
 
-export default function ArScene({ items, others, shot, hits, orient }) {
+export default function ArScene({ items, others, shot, hits, orient, aimApi }) {
   const host = useRef(null), data = useRef({});
   data.current = { items, others, shot, hits };
 
@@ -50,11 +52,23 @@ export default function ArScene({ items, others, shot, hits, orient }) {
     host.current.appendChild(renderer.domElement);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, 1, .1, 100), kit = makeKit();
     scene.add(new THREE.HemisphereLight(0xffffff, 0x334466, 2.6), camera);
-    const resize = () => { renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); };
-    resize(); window.addEventListener('resize', resize);
+    // size from the element itself, so rotation, fullscreen and the address bar cannot skew the aim
+    const view = { width: 1, height: 1 };
+    const resize = () => {
+      view.width = host.current.clientWidth || 1; view.height = host.current.clientHeight || 1;
+      renderer.setSize(view.width, view.height); camera.aspect = view.width / view.height; camera.updateProjectionMatrix();
+    };
+    const sizes = new ResizeObserver(resize); sizes.observe(host.current); resize();
     const boltGeo = new THREE.SphereGeometry(.05, 10, 8), boltMat = new THREE.MeshBasicMaterial({ color: 0x9ffcff });
     const sparkGeo = new THREE.OctahedronGeometry(.06), sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
     const things = new Map(), fx = [];
+    // only opponents drawn right now can be hit; the hitbox is the visible figure, not its label or ring
+    const foes = () => [...things].filter(([, t]) => t.type === 'foe').map(([key, t]) => ({ id: key.slice(1), object: t.obj.userData.body }));
+    aimApi.current = {
+      view: () => ({ ...view, rect: host.current.getBoundingClientRect() }),
+      pick: (point, tolerance) => pickTarget(point, foes(), camera, view, tolerance),
+      boxes: () => foes().map((f) => ({ id: f.id, rect: screenRect(f.object, camera, view) })).filter((f) => f.rect),
+    };
     const target = new THREE.Quaternion(), euler = new THREE.Euler(), back = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), twist = new THREE.Quaternion();
     const zAxis = new THREE.Vector3(0, 0, 1), aim = new THREE.Vector3(), rad = Math.PI / 180;
     let shots = data.current.shot, hitCount = data.current.hits, last = performance.now(), raf = 0, first = true;
@@ -116,7 +130,7 @@ export default function ArScene({ items, others, shot, hits, orient }) {
     };
     raf = requestAnimationFrame(loop);
     return () => {
-      cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
+      cancelAnimationFrame(raf); sizes.disconnect(); aimApi.current = null;
       things.forEach((t) => drop(t.tag)); kit.dispose(); boltGeo.dispose(); boltMat.dispose(); sparkGeo.dispose(); sparkMat.dispose();
       renderer.dispose(); renderer.domElement.remove();
     };

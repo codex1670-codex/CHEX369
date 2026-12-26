@@ -18,16 +18,16 @@ test('a hit needs a detected phone and a nearby opponent, and costs 5 HP', () =>
   const a = client('a'), b = client('b');
   const { code } = a('tag:create', {}); b('tag:join', code);
   a('tag:pos', at(0)); b('tag:pos', at(4)); a('tag:start');
-  assert.equal(a('tag:fire', 0, false).hit, null);
+  assert.equal(a('tag:fire', { heading: 0 }).hit, null);
   assert.equal(sent.b.you.health, 100);
-  assert.deepEqual([a('tag:fire', 0, true).damage, sent.b.you.health], [5, 95]);
-  for (let i = 0; i < 19; i++) { t.time += 600; a('tag:pos', at(0)); b('tag:pos', at(4)); a('tag:fire', null, true); }
+  assert.deepEqual([a('tag:fire', { heading: 0, phone: true }).damage, sent.b.you.health], [5, 95]);
+  for (let i = 0; i < 19; i++) { t.time += 600; a('tag:pos', at(0)); b('tag:pos', at(4)); a('tag:fire', { phone: true }); }
   assert.equal(sent.b.you.health, 0);
   tag.stop();
   const far = setup(); const x = far.client('x'), y = far.client('y');
   const room = x('tag:create', {}).code; y('tag:join', room);
   x('tag:pos', at(0)); y('tag:pos', at(80)); x('tag:start');
-  assert.match(x('tag:fire', 0, true).why, /within 30 m/);
+  assert.match(x('tag:fire', { heading: 0, phone: true }).why, /within 30 m/);
   far.tag.stop();
 });
 
@@ -41,7 +41,7 @@ test('loot, range drain, teams and the 20 player limit', () => {
   all.forEach((c, i) => c('tag:pos', at(i * 8)));
   assert.equal(all[0]('tag:start').error, null);
   assert.ok(all[0]('tag:pick', 0).error);
-  all[0]('tag:fire', 0, true);
+  all[0]('tag:fire', { heading: 0, aimed: 'c' });
   assert.equal(sent.b.you.health, 100, 'teammate is safe');
   assert.equal(sent.c.you.health, 95);
   all[0]('tag:pos', at(12));
@@ -53,4 +53,21 @@ test('loot, range drain, teams and the 20 player limit', () => {
   for (let i = 1; i < 20; i++) assert.ok(x.client(`p${i}`)('tag:join', room).code);
   assert.ok(x.client('late')('tag:join', room).error);
   x.tag.stop();
+});
+
+test('screen aim is checked by the server', () => {
+  const { tag, client, sent, t } = setup();
+  const a = client('a'), b = client('b');
+  const { code } = a('tag:create', {}); b('tag:join', code);
+  a('tag:pos', at(0)); b('tag:pos', at(40)); a('tag:start');
+  assert.equal(a('tag:fire', { heading: 0, aimed: 'b' }).result, 'hit');
+  assert.equal(sent.b.you.health, 95);
+  t.time += 600;
+  assert.equal(a('tag:fire', { heading: 180, aimed: 'b' }).result, 'lost', 'facing the other way');
+  t.time += 600;
+  assert.equal(a('tag:fire', { heading: 0, aimed: 'a' }).result, 'miss');
+  t.time += 13000; a('tag:pos', at(0));
+  assert.equal(a('tag:fire', { heading: 0, aimed: 'b' }).result, 'lost', 'stale position');
+  assert.equal(sent.b.you.health, 95);
+  tag.stop();
 });

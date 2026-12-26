@@ -1636,3 +1636,12 @@ body.cam-open .cam-overlay, body.cam-open .cam-overlay * { visibility: visible; 
 .tag-lock { position: absolute; top: calc(50% + 34px); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; white-space: nowrap; font-size: 13px; pointer-events: none; }
 .tag-lock progress { width: 80px; accent-color: #ff3b6b; }
 .tag-lock { top: 84px; }
+
+/* CHEX369 hit feedback and aim debug */
+.shoot-hud { touch-action: none; }
+.tag-banner { position: absolute; top: 24%; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 800; color: #ff6b81; pointer-events: none; }
+.tag-banner.good { color: #4ade80; }
+.tag-banner small { display: block; font-size: 14px; color: #fff; }
+.tag-debug { position: absolute; inset: 0; fill: none; stroke-width: 2; pointer-events: none; }
+.tag-debug text { fill: #fff; stroke: none; font: 12px monospace; }
+.shoot-left { flex-wrap: wrap; right: 150px; }

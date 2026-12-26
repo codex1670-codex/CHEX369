@@ -1,15 +1,9 @@
 // Finds a phone in the live camera, on this device. No frame is uploaded or stored.
-// True when a detected phone covers the centre of the picture, which is where the crosshair is.
-export function phoneInCrosshair(found, width, height) {
-  return found.some(({ class: name, score, bbox: [x, y, w, h] }) => {
-    const pad = Math.max(w, h) * .2; // small allowance for hand shake
-    return name === 'cell phone' && score >= .45 && x - pad <= width / 2 && width / 2 <= x + w + pad && y - pad <= height / 2 && height / 2 <= y + h + pad;
-  });
-}
+export const phones = (found) => found.filter((f) => f.class === 'cell phone' && f.score >= .45);
 
-// calls onSeen(true/false) a few times a second until stopped
+// calls onSeen(boxes) a few times a second; boxes are in video pixels and expire after 400 ms
 export function watchForPhone(video, onSeen, onReady, onFail) {
-  let off = false, timer = 0, model = null, last = 0;
+  let off = false, timer = 0, model = null, boxes = [], last = 0;
   (async () => {
     try {
       const [tf, coco] = await Promise.all([import('@tensorflow/tfjs'), import('@tensorflow-models/coco-ssd')]);
@@ -22,11 +16,12 @@ export function watchForPhone(video, onSeen, onReady, onFail) {
         try {
           if (video.videoWidth && !document.hidden) {
             const found = await model.detect(video, 10, .4);
-            if (phoneInCrosshair(found, video.videoWidth, video.videoHeight)) last = performance.now();
-            if (!off) onSeen(performance.now() - last < 500);
+            const now = phones(found);
+            if (now.length) { boxes = now.map((f) => f.bbox); last = performance.now(); }
+            if (!off) onSeen(performance.now() - last < 400 ? boxes : []);
           }
         } catch { /* skip this frame */ }
-        timer = setTimeout(look, 120);
+        timer = setTimeout(look, 180); // leaves room for rendering on mid-range phones
       };
       look();
     } catch { if (!off) onFail(); }
