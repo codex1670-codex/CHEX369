@@ -92,9 +92,10 @@ export default function TagArena({ mode, onClose }) {
     if (ref.current.heading == null) return setMsg('No compass reading. Move the phone in a figure of eight.');
     socket.emit('tag:fire', ref.current.heading, (res) => {
       if (!res) return;
+      if (res.why && res.why.startsWith('Your GPS')) return setMsg(res.why);
       setShot((n) => n + 1); tone(ref.current.audio, 800, 100); navigator.vibrate?.(30);
       if (res.hit) { setHits((n) => n + 1); tone(ref.current.audio, 300, 1200); }
-      setMsg(res.hit ? `${res.down ? 'You deactivated' : 'Hit'} ${res.hit}` : 'Missed');
+      setMsg(!res.hit ? res.why : res.down ? `You deactivated ${res.hit}` : `Hit ${res.hit} −${res.damage}. Health ${res.left}, shield ${res.shield}`);
     });
   };
 
@@ -102,6 +103,8 @@ export default function TagArena({ mode, onClose }) {
   const near = playing && you.gps ? [...s.items].sort((a, b) => a.distance - b.distance).find((i) => i.distance <= you.reach) : null;
   const downed = playing ? s.others.find((o) => o.mate && o.down && o.distance !== null && o.distance <= you.reach) : null;
   const outside = you?.zone && you.zone.distance > s.radius;
+  // the opponent nearest the crosshair that a shot would hit right now
+  const locked = playing && heading != null ? s.others.filter((o) => o.aim != null && Math.abs(turnTo(o.bearing, heading)) <= o.aim).sort((a, b) => Math.abs(turnTo(a.bearing, heading)) - Math.abs(turnTo(b.bearing, heading)))[0] : null;
   const turnWord = (b) => { const t = turnTo(b, heading ?? 0); return heading == null ? '' : Math.abs(t) < 30 ? 'ahead' : t > 0 ? 'to your right' : 'to your left'; };
   const dot = (o, color, key, r = 3) => { const a = ((o.bearing - (heading || 0)) * Math.PI) / 180, d = Math.min(42, (o.distance / s.radius) * 42); return <circle key={key} cx={Math.sin(a) * d} cy={-Math.cos(a) * d} r={r} fill={color} />; };
 
@@ -132,7 +135,8 @@ export default function TagArena({ mode, onClose }) {
               {you && <><span>❤ {you.health}<progress max="100" value={you.health} /></span><span>🛡 {you.shield}</span><span>🪙 {you.coins}</span><span>Score {you.score}</span></>}
               {playing && <span>{Math.floor(s.left / 60)}:{String(s.left % 60).padStart(2, '0')}</span>}
             </div>
-            <div className="shoot-cross" aria-hidden="true">⊕</div>
+            <div className={`shoot-cross${locked ? ' locked' : ''}`} aria-hidden="true">⊕</div>
+            {locked && <div className="tag-lock">{locked.name} · {locked.distance} m<progress max="100" value={locked.health} />♥ {locked.health} 🛡 {locked.shield}</div>}
             {playing && <Blaster shot={shot} hits={hits} />}
             {hurtKey < 150 && <i key={hurtKey} className="pov-hurt" aria-hidden="true" />}
             {playing && you.zone && (
