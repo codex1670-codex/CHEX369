@@ -3,17 +3,15 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const KEY = 'chex_recent_pages';
-const GAMES = [['tag', '⚔️', 'Live Arena', 'multiplayer shoot opponent location game'], ['shoot', '🎯', 'Drone Strike', 'shooting shooter camera game'], ['ar', '📷', 'AR Survival', 'camera game'], ['geo', '📍', 'Location Hunt', 'walk gps camera game'], ['arena', '🏟️', 'Arena', '3d game'], ['squad', '👥', 'Squad', 'multiplayer friends game'], ['season', '🏆', 'Season', 'guild missions']];
+const GAMES = [['battle', '⚔️', 'Battle Arena', 'shooting multiplayer camera game'], ['team', '👥', 'Duo and Squad Arena', 'team friends shooting game']];
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 export default function SmartNav({ open, route, pages, onGo }) {
   const [query, setQuery] = useState('');
-  const [ar, setAr] = useState(false);
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify([route, ...read().filter((k) => k !== route)].slice(0, 5))); } catch { /* not remembered */ }
   }, [route]);
-  useEffect(() => { navigator.xr?.isSessionSupported('immersive-ar').then(setAr).catch(() => {}); }, []);
   useEffect(() => { if (!open) setQuery(''); }, [open]);
   if (!open) return null;
 
@@ -32,7 +30,7 @@ export default function SmartNav({ open, route, pages, onGo }) {
   const q = query.trim().toLowerCase();
   const list = q
     ? all.filter((x) => `${x.name} ${x.words}`.toLowerCase().includes(q)).slice(0, 6)
-    : [find(ar ? 'game:ar' : 'game:arena'), ...read().filter((k) => k !== route).map(find)].filter(Boolean).slice(0, 4);
+    : [find('game:battle'), ...read().filter((k) => k !== route).map(find)].filter(Boolean).slice(0, 4);
 
   return createPortal(
     <div className="smart-nav" role="search" data-noswipe>

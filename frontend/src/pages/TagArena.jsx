@@ -1,17 +1,32 @@
-// CHEX369 Live Arena: camera tag between up to 20 players, located by GPS and aimed by compass.
+// CHEX369 arenas: live camera held sideways, GPS positions, compass aim. The server decides everything.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { connectSocket } from '../socket.js';
 import { cameraHeading, turnTo } from './geoRules.js';
 import Blaster from './Blaster.jsx';
 
-export default function TagArena({ onClose }) {
-  const video = useRef(null);
-  const ref = useRef({ pos: null, paused: false });
+const LOOT = { medkit: ['🩹', 'Medkit'], coin: ['🪙', 'Coin'], storm: ['🔫', 'Storm rifle'], lance: ['🎯', 'Lance sniper'] };
+const GUN = { pulse: 'Pulse', storm: 'Storm', lance: 'Lance' };
+
+function tone(ctx, from, to) {
+  if (!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+  o.type = 'square'; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + .15);
+  g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .15);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .15);
+}
+// where something appears in the camera: centre of the screen is where you face
+const place = (bearing, heading) => { const t = turnTo(bearing, heading); return Math.abs(t) > 32 ? null : `${50 + (t / 32) * 45}%`; };
+
+export default function TagArena({ mode, onClose }) {
+  const root = useRef(null), video = useRef(null);
+  const ref = useRef({ pos: null, paused: false, code: null });
   const [on, setOn] = useState(false);
   const [safe, setSafe] = useState(false);
   const [code, setCode] = useState('');
-  const [state, setState] = useState(null);
+  const [radius, setRadius] = useState(60);
+  const [size, setSize] = useState(2);
+  const [s, setState] = useState(null);
   const [heading, setHeading] = useState(null);
   const [paused, setPaused] = useState(false);
   const [msg, setMsg] = useState('');
@@ -25,23 +40,32 @@ export default function TagArena({ onClose }) {
     if (r.watch !== undefined) navigator.geolocation.clearWatch(r.watch);
     clearInterval(r.timer);
     if (r.turn) { window.removeEventListener('deviceorientationabsolute', r.turn); window.removeEventListener('deviceorientation', r.turn); }
+    r.wake?.release().catch(() => {}); r.audio?.close();
+    window.screen.orientation?.unlock?.();
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     socket.emit('tag:leave');
-    ref.current = { pos: null, paused: false };
+    ref.current = { pos: null, paused: false, code: null };
   };
   useEffect(() => {
-    socket.on('tag:state', setState);
-    const hide = () => { if (document.hidden) { ref.current.paused = true; setPaused(true); socket.emit('tag:pos', { paused: true }); } };
-    document.addEventListener('visibilitychange', hide);
-    return () => { socket.off('tag:state', setState); document.removeEventListener('visibilitychange', hide); stop(); };
+    const state = (v) => { ref.current.code = v.code; setState(v); };
+    const again = () => { if (ref.current.code) socket.emit('tag:join', ref.current.code, (r) => r?.error && setMsg(r.error)); };
+    const hide = () => { if (document.hidden && ref.current.stream) { ref.current.paused = true; setPaused(true); socket.emit('tag:pos', { paused: true }); } };
+    socket.on('tag:state', state); socket.on('connect', again); document.addEventListener('visibilitychange', hide);
+    return () => { socket.off('tag:state', state); socket.off('connect', again); document.removeEventListener('visibilitychange', hide); stop(); };
   }, []);
   useEffect(() => { if (on && video.current) { video.current.srcObject = ref.current.stream; video.current.play().catch(() => {}); } }, [on]);
+  const hurtKey = s ? s.you.health + s.you.shield : 150;
 
   async function enter(join) {
     setMsg('');
     try {
       if (window.DeviceOrientationEvent?.requestPermission) await window.DeviceOrientationEvent.requestPermission();
+      await root.current.requestFullscreen?.().catch(() => {});
+      window.screen.orientation?.lock?.('landscape').catch(() => {});
       const r = ref.current;
-      r.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      r.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      r.audio = window.AudioContext ? new AudioContext() : null;
+      navigator.wakeLock?.request('screen').then((w) => { r.wake = w; }).catch(() => {});
       r.turn = (e) => {
         let h = null;
         if (e.webkitCompassHeading != null) h = (e.webkitCompassHeading + (window.screen.orientation?.angle || window.orientation || 0) + 360) % 360;
@@ -54,32 +78,43 @@ export default function TagArena({ onClose }) {
         (p) => { r.pos = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed || 0 }; },
         () => setMsg('Location is not available. Allow it and turn on GPS.'), { enableHighAccuracy: true, maximumAge: 1000 });
       r.timer = setInterval(() => socket.emit('tag:pos', r.paused ? { paused: true } : r.pos || {}), 1000);
-      const answer = (res) => { if (res?.error) { setMsg(res.error); stop(); setOn(false); } };
+      const answer = (res) => { if (res?.error) { stop(); setOn(false); setState(null); setMsg(res.error); } };
       setOn(true);
-      if (join) socket.emit('tag:join', code, answer); else socket.emit('tag:create', answer);
+      if (join) socket.emit('tag:join', code, answer); else socket.emit('tag:create', { mode, size, radius }, answer);
     } catch { stop(); setMsg('Camera permission was not given, or no camera was found.'); }
   }
-  const exit = () => { stop(); setOn(false); setState(null); setPaused(false); };
-  const pause = () => { ref.current.paused = !paused; setPaused(!paused); };
+  const exit = () => { stop(); setOn(false); setState(null); setPaused(false); setMsg(''); };
   const fire = () => {
     if (paused) return;
     if (ref.current.heading == null) return setMsg('No compass reading. Move the phone in a figure of eight.');
-    socket.emit('tag:fire', ref.current.heading, (res) => { if (res) { setShot((n) => n + 1); if (res.hit) setHits((n) => n + 1); setMsg(res.hit ? `${res.down ? 'Deactivated' : 'Hit'} ${res.hit}` : 'Missed'); if (res.hit) navigator.vibrate?.(60); } });
+    socket.emit('tag:fire', ref.current.heading, (res) => {
+      if (!res) return;
+      setShot((n) => n + 1); tone(ref.current.audio, 800, 100); navigator.vibrate?.(30);
+      if (res.hit) { setHits((n) => n + 1); tone(ref.current.audio, 300, 1200); }
+      setMsg(res.hit ? `${res.down ? 'You deactivated' : 'Hit'} ${res.hit}` : 'Missed');
+    });
   };
 
-  const you = state?.you;
-  const playing = state?.phase === 'play';
+  const you = s?.you, playing = s?.phase === 'play', team = mode === 'team';
+  const near = playing && you.gps ? [...s.items].sort((a, b) => a.distance - b.distance).find((i) => i.distance <= you.reach) : null;
+  const downed = playing ? s.others.find((o) => o.mate && o.down && o.distance !== null && o.distance <= you.reach) : null;
+  const outside = you?.zone && you.zone.distance > s.radius;
+  const turnWord = (b) => { const t = turnTo(b, heading ?? 0); return heading == null ? '' : Math.abs(t) < 30 ? 'ahead' : t > 0 ? 'to your right' : 'to your left'; };
+  const dot = (o, color, key, r = 3) => { const a = ((o.bearing - (heading || 0)) * Math.PI) / 180, d = Math.min(42, (o.distance / s.radius) * 42); return <circle key={key} cx={Math.sin(a) * d} cy={-Math.cos(a) * d} r={r} fill={color} />; };
+
   return createPortal(
-    <div className="ar-root shoot" data-noswipe>
+    <div ref={root} className="ar-root shoot" data-noswipe>
       {!on ? (
         <div className="ar-card glass-card">
-          <h2>Live Arena</h2>
-          <p>Virtual tag with up to 20 players you invite by code. Uses your camera, GPS and compass.</p>
-          <p>Everyone in the arena sees your name, distance and direction. Your camera is never sent. Join only people you know.</p>
-          <p>Play in a safe open ground. Never near roads, water or private property. No touching or chasing into unsafe places.</p>
-          <label><input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} /> I am in a safe place and agree to share my position with this arena</label>
+          <h2>{team ? 'Duo and Squad Arena' : 'Battle Arena'}</h2>
+          <p>{team ? 'Teams against teams. Revive fallen teammates.' : 'Everyone for themselves.'} Up to 20 players. Hold your phone sideways.</p>
+          <p>Play only with people you know, in a safe open ground. Keep away from roads, water and private property. Walk, do not run.</p>
+          <p>Players in your arena see your name, distance and direction. Your camera is never sent.</p>
+          <label><input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} /> I am in a safe place and agree to share my position</label>
           {msg && <p role="alert">{msg}</p>}
-          <button type="button" className="btn-primary" disabled={!safe} onClick={() => enter(false)}>Create arena</button>
+          <label className="arena-pick">Play range {radius} m<input type="range" min="30" max="200" step="10" value={radius} onChange={(e) => setRadius(Number(e.target.value))} /></label>
+          {team && <label className="arena-pick">Team size<select value={size} onChange={(e) => setSize(Number(e.target.value))}><option value={2}>Duo</option><option value={4}>Squad of 4</option></select></label>}
+          <button type="button" className="btn-primary" disabled={!safe} onClick={() => enter(false)}>Create as leader</button>
           <label className="arena-pick">Arena code <input value={code} maxLength={6} inputMode="numeric" onChange={(e) => setCode(e.target.value)} /></label>
           <button type="button" className="btn-ghost" disabled={!safe || code.length !== 6} onClick={() => enter(true)}>Join arena</button>
           <button type="button" className="btn-ghost" onClick={onClose}>Back to games</button>
@@ -87,30 +122,44 @@ export default function TagArena({ onClose }) {
       ) : (
         <>
           <video ref={video} className="geo-video" playsInline muted />
-          <div className="shoot-hud">
-            {playing && !paused && heading != null && state.others.map((o) => {
-              if (o.bearing == null || o.down) return null;
-              const t = turnTo(o.bearing, heading);
-              return Math.abs(t) > 32 ? null : <span key={o.id} className="tag-foe" style={{ left: `${50 + (t / 32) * 45}%` }}>◎<small>{o.name} {o.distance} m</small></span>;
+          <div className={`shoot-hud${outside ? ' tag-out' : ''}`}>
+            {playing && !paused && heading != null && s.items.map((i) => {
+              const left = place(i.bearing, heading);
+              return left && <span key={i.id} className="tag-loot" style={{ left, fontSize: Math.max(18, 62 - i.distance) }}>{LOOT[i.type][0]}<small>{i.distance} m</small></span>;
+            })}
+            {playing && !paused && heading != null && s.others.map((o) => {
+              const left = o.bearing !== null && !o.down && place(o.bearing, heading);
+              return left && <span key={o.id} className={`tag-foe${o.mate ? ' mate' : ''}`} style={{ left }}>{o.mate ? '▼' : '◎'}<small>{o.name} {o.distance} m</small></span>;
             })}
             <div className="shoot-top">
-              <span>● Camera and location on</span><span>Arena {state?.code}</span>
-              {you && <><span>Health {you.health}</span><span>Shield {you.shield}</span><span>Score {you.score}</span></>}
-              {playing && <span>{Math.floor(state.left / 60)}:{String(state.left % 60).padStart(2, '0')}</span>}
+              <span>● Live · {s?.code}</span>
+              {you && <><span>❤ {you.health}<progress max="100" value={you.health} /></span><span>🛡 {you.shield}</span><span>🪙 {you.coins}</span><span>Score {you.score}</span></>}
+              {playing && <span>{Math.floor(s.left / 60)}:{String(s.left % 60).padStart(2, '0')}</span>}
             </div>
             <div className="shoot-cross" aria-hidden="true">⊕</div>
-            <Blaster shot={shot} hits={hits} />
+            {playing && <Blaster shot={shot} hits={hits} />}
+            {hurtKey < 150 && <i key={hurtKey} className="pov-hurt" aria-hidden="true" />}
+            {playing && you.zone && (
+              <svg className="tag-radar" viewBox="-45 -45 90 90" role="img" aria-label="Radar">
+                <circle r="44" fill="rgba(0,0,0,.5)" stroke="#c77dff" /><circle r="3" fill="#fff" />
+                {s.items.map((i) => dot(i, '#ffd166', i.id, 2))}
+                {s.others.map((o) => o.bearing !== null && dot(o, o.mate ? '#4ade80' : '#ff3b6b', o.id))}
+                {dot(you.zone, '#4cc9f0', 'zone', 4)}
+              </svg>
+            )}
             <div className="tag-info" role="status">
-              {paused ? 'Paused: you are hidden' : you?.down ? `Deactivated. Back in ${you.down} s` : you && !you.present ? 'Waiting for accurate GPS. Stand still in the open.' : msg}
-              {state && !playing && <div>{state.phase === 'end' && 'Match over. '}{[{ id: 'me', name: 'You', score: you.score }, ...state.others].sort((x, y) => y.score - x.score).map((p) => `${p.name} ${p.score}`).join(' · ')}<br />{state.others.length + 1} of 20 players. {state.host ? '' : 'Waiting for the host to start.'}</div>}
-              {state && !playing && state.host && <button type="button" className="btn-primary" disabled={!state.others.length} onClick={() => socket.emit('tag:start')}>Start 5 minute match</button>}
+              {paused ? 'Paused: you are hidden' : you?.down ? `Deactivated. Back in ${you.down} s` : outside ? `Outside the range! Go back ${you.zone.distance - s.radius} m ${turnWord(you.zone.bearing)}` : you && !you.gps ? 'Waiting for accurate GPS. Stand in the open.' : msg}
+              {s && !playing && <div>{s.phase === 'end' && <b>Match over. </b>}{[you, ...s.others].sort((a, b) => b.score - a.score).map((p) => `${p.team !== null ? `Team ${p.team + 1} ` : ''}${p.name} ${p.score}`).join(' · ')}<br />{s.others.length + 1} of 20 players · range {s.radius} m{team && ` · teams of ${s.size}`}{!s.host && ' · waiting for the leader'}</div>}
+              {s && !playing && s.host && <button type="button" className="btn-primary" onClick={() => socket.emit('tag:start', (r) => setMsg(r?.error || ''))}>Start 7 minute match here</button>}
             </div>
+            {near && !you.down && !paused && <button type="button" className="tag-pick" onClick={() => socket.emit('tag:pick', near.id, (r) => setMsg(r?.error || `Picked up ${LOOT[near.type][1]}`))}>Pick {LOOT[near.type][0]} {LOOT[near.type][1]}</button>}
+            {downed && !near && <button type="button" className="tag-pick" onClick={() => socket.emit('tag:revive', downed.id)}>Revive {downed.name}</button>}
             <div className="shoot-left">
-              <button type="button" onClick={pause}>{paused ? 'Resume' : 'Pause'}</button>
+              <button type="button" onClick={() => { ref.current.paused = !paused; setPaused(!paused); }}>{paused ? 'Resume' : 'Pause'}</button>
               <button type="button" onClick={exit}>Exit</button>
-              <button type="button" disabled={!you?.medkits || you.health >= 100} onClick={() => socket.emit('tag:heal')}>Medkit {you?.medkits ?? 0}</button>
+              <button type="button" disabled={!playing || !you?.medkits || you.health >= 100} onClick={() => socket.emit('tag:heal')}>Medkit {you?.medkits ?? 0}</button>
             </div>
-            <button type="button" className="shoot-fire" disabled={!playing || paused || !!you?.down} onClick={fire}>Fire</button>
+            {playing && <button type="button" className="shoot-fire" disabled={paused || !!you.down} onClick={fire}>Fire<small>{GUN[you.gun]} {you.ammo ?? '∞'}</small></button>}
           </div>
         </>
       )}
