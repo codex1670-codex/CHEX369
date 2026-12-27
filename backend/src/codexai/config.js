@@ -5,21 +5,24 @@ const list = (v, d) => (v ? String(v).split(',').map((s) => s.trim()).filter(Boo
 
 export const CF_FREE_DAILY_NEURONS = 10_000;   // Cloudflare Workers AI free allocation (resets 00:00 UTC)
 
+// a pasted key often carries a space, a line break, quotes or the word "Bearer"
+const clean = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim();
+
 export function aiConfig(env = process.env) {
   const freeOnly = bool(env.FREE_ONLY_MODE, true);                    // FREE_ONLY_MODE = true by default
   return {
     freeOnly,
     groq: {
       baseUrl: String(env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),   // OpenAI-compatible endpoint
-      apiKey: env.GROQ_API_KEY || '',
+      apiKey: clean(env.GROQ_API_KEY),
       textModel: env.GROQ_TEXT_MODEL || env.GROQ_MODEL || 'openai/gpt-oss-120b',
       visionModel: env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
       concurrency: int(env.GROQ_CONCURRENCY, 4, 1, 20),                 // Groq's free tier is limited per minute/day, not one-at-a-time
       timeoutMs: int(env.GROQ_TIMEOUT_MS, 60_000, 5_000, 600_000),
     },
     cloudflare: {
-      accountId: env.CLOUDFLARE_ACCOUNT_ID || '',
-      apiToken: env.CLOUDFLARE_API_TOKEN || '',
+      accountId: clean(env.CLOUDFLARE_ACCOUNT_ID),
+      apiToken: clean(env.CLOUDFLARE_API_TOKEN),
       imageModel: env.CF_IMAGE_MODEL || '@cf/black-forest-labs/flux-1-schnell',
       sttModel: env.CF_STT_MODEL || '@cf/openai/whisper-large-v3-turbo',
       ttsModel: env.CF_TTS_MODEL || '@cf/myshell-ai/melotts',
@@ -32,7 +35,7 @@ export function aiConfig(env = process.env) {
     video: {
       provider: 'pollinations',
       baseUrl: String(env.VIDEO_BASE_URL || 'https://gen.pollinations.ai').replace(/\/+$/, ''),
-      apiKey: env.VIDEO_API_KEY || env.POLLINATIONS_API_KEY || '',
+      apiKey: clean(env.VIDEO_API_KEY || env.POLLINATIONS_API_KEY),
       model: env.VIDEO_MODEL || 'grok-video',
       // In FREE_ONLY mode a model must be on this list. Ships with ONE entry because provider free/paid lists change.
       freeModels: list(env.VIDEO_FREE_MODELS, ['grok-video']),

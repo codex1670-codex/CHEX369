@@ -19,7 +19,7 @@ const toWire = (messages) => messages.map(({ images, ...m }) => {
     ...m,
     content: [
       { type: 'text', text: String(m.content || '') },
-      ...images.map((b64) => ({ type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } })),
+      ...images.map((b64) => ({ type: 'image_url', image_url: { url: `data:image/${b64.startsWith('/9j/') ? 'jpeg' : b64.startsWith('UklGR') ? 'webp' : 'png'};base64,${b64}` } })),
     ],
   };
 });
