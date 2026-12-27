@@ -106,7 +106,7 @@ async function tryRefresh() {
 // Multipart upload variant of request() — no Content-Type header (the browser sets the
 // correct multipart boundary itself for a FormData body), but the same auth/refresh-retry
 // behavior as the JSON path above.
-async function requestForm(path, formData, { retry = true, method = 'POST' } = {}) {
+async function requestForm(path, formData, { retry = true, method = 'POST', real = false } = {}) {
   const headers = { 'X-Client-Id': CLIENT_ID };
   const tokenUsed = real ? accessToken : (duoSyncToken || accessToken);
   if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
@@ -116,7 +116,7 @@ async function requestForm(path, formData, { retry = true, method = 'POST' } = {
   if (res.status === 401 && duoSyncToken && tokenUsed === duoSyncToken) { window.dispatchEvent(new Event('chex:duosync-expired')); }
   else if (res.status === 401 && retry && getStoredRefreshToken()) {
     const refreshed = await tryRefresh();
-    if (refreshed) return requestForm(path, formData, { retry: false, method });
+    if (refreshed) return requestForm(path, formData, { retry: false, method, real });
     onAuthLost();
   }
 
@@ -178,13 +178,13 @@ function requestFormProgress(path, formData, onProgress, { retry = true } = {}) 
 }
 // Server-Sent Events over POST (CODEX AI chat). Calls onEvent(name, data) for each event as it arrives.
 // Honours AbortSignal, refreshes an expired login once, and throws the server's plain-language error for non-200 replies.
-async function streamSse(path, body, onEvent, { signal, retry = true } = {}) {
+async function streamSse(path, body, onEvent, { signal, retry = true, real = false } = {}) {
   const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'X-Client-Id': CLIENT_ID };
   const tokenUsed = real ? accessToken : (duoSyncToken || accessToken);
   if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
   const res = await fetch(BASE + path, { method: 'POST', headers, body: JSON.stringify(body), signal });
   if (res.status === 401 && retry && getStoredRefreshToken()) {
-    if (await tryRefresh()) return streamSse(path, body, onEvent, { signal, retry: false });
+    if (await tryRefresh()) return streamSse(path, body, onEvent, { signal, retry: false, real });
     onAuthLost();
   }
   if (!res.ok) {
