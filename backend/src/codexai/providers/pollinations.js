@@ -21,7 +21,15 @@ export function createVideo(cfg, fetchImpl = fetch) {
       if (res.status === 401 || res.status === 403) throw new AiError('AUTH', 'auth', { status: res.status });
       if (res.status === 402) throw new AiError('PAID_BLOCKED', 'paid', { status: 402 });
       if (res.status === 429) throw new AiError('RATE_LIMIT', 'rate limit', { status: 429 });
-      if (!res.ok) throw new AiError('UPSTREAM', `upstream ${res.status}`, { status: res.status });
+      if (!res.ok) {
+        // keep the provider's own reason (never the key) so the admin can see what to change
+        const body = await Promise.resolve(res.text?.()).catch(() => '') || '';
+        let reason = body;
+        try { const j = JSON.parse(body); reason = j.error?.message || j.message || j.error || body; } catch { /* plain text */ }
+        reason = String(typeof reason === 'string' ? reason : JSON.stringify(reason)).replace(/(sk|pk)_[A-Za-z0-9]+/g, '***').replace(/https?:\/\/\S+/g, '').slice(0, 160).trim();
+        console.warn(`[video] provider HTTP ${res.status}: ${reason}`);
+        throw new AiError('UPSTREAM', `upstream ${res.status}`, { status: res.status, reason });
+      }
       const type = String(res.headers.get('content-type') || '').split(';')[0];
       if (!/^video\//i.test(type)) throw new AiError('UPSTREAM', 'The provider did not return a video (the model may not be free).');
       const len = Number(res.headers.get('content-length') || 0);

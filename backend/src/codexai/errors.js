@@ -21,7 +21,7 @@ export function friendly(err, { engineLabel = 'This AI engine', admin = false } 
     BUSY: `${engineLabel} is busy right now. Please try again in a moment.`,
     NETWORK: `${engineLabel} couldn't be reached. Please try again.`,
     TIMEOUT: `${engineLabel} took too long to answer. Please try again.`,
-    UPSTREAM: `${engineLabel} had a problem on the provider side${admin && err?.status ? ` (HTTP ${err.status})` : ''}. Please try again.`,
+    UPSTREAM: `${engineLabel} had a problem on the provider side${admin && err?.status ? ` (HTTP ${err.status}${err.reason ? `: ${err.reason}` : ''})` : ''}. Please try again.`,
     MODEL_NOT_FOUND: admin ? `${engineLabel}: the selected model wasn't found on the provider. Pick another in the admin dashboard.` : `${engineLabel} is unavailable right now.`,
     PAID_BLOCKED: `${engineLabel} would need a paid plan, and CHEX is in free-only mode, so it was not used.`,
     BAD_INPUT: err?.message || 'That request could not be processed.',
