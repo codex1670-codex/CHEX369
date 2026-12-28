@@ -12,7 +12,9 @@
 import { parseCommand as defaultParse } from '../nlu.js';
 
 const CREATE = /\b(make|create|generate|produce|render|draw|paint|design|imagine|sketch|show me|give me|vara|varai|pannu|panni|banao|banado|bana)\b|வரை|உருவாக்கு|बनाओ|बनाइए|बना दो/i;
-const IMAGE_NOUN = /\b(image|picture|photo|photograph|illustration|drawing|painting|logo|wallpaper|poster|artwork|sketch|icon|avatar|portrait|thumbnail|banner|cartoon|padam|photo)\b|படம்|तस्वीर|फोटो|चित्र/i;
+const IMAGE_NOUN = /\b(images?|pictures?|pics?|img|photos?|photograph|illustration|drawing|painting|logo|wallpaper|poster|artwork|sketch|icon|avatar|portrait|thumbnail|banner|cartoon|padam)\b|படம்|तस्वीर|फोटो|चित्र/i;
+// "i want a picture of …", "… photo venum", or just "dog picture": asking for one without a verb like "create"
+const WANT_IMAGE = /^\s*(i\s+(want|need)|i'd\s+like|need|want)\b.{0,20}\b(image|picture|pic|photo|drawing|wallpaper)s?\s+of\b|\b(image|picture|pic|photo|padam|wallpaper)\s+(venum|vendum|chahiye)\s*[.!]*$|^\s*(?!(my|the|this|that|your|send|open|delete|upload|share|change|edit|profile)\b)[a-z]+\s+(picture|pic|image)\s*[.!]*$/i;
 const VIDEO_NOUN = /\b(video|clip|animation|movie|film|reel)\b|வீடியோ|वीडियो/i;
 const ANIMATE = /\b(animate|bring (this|it) to life)\b/i;
 const TTS_CMD = /^\s*(?:\/(?:speak|say|tts)\b|(?:please\s+)?(?:speak|say)\s+(?:this\s+|it\s+)?(?:aloud|out\s*loud)\b|(?:please\s+)?read\s+(?:this|it|that|the\s+above|the\s+last\s+(?:answer|message|reply))\s+(?:aloud|out\s*loud)\b|(?:text[-\s]?to[-\s]?speech)\b)/i;
@@ -54,6 +56,7 @@ export function routeRequest({ text = '', attachments = [], forced = 'auto', par
   if (f === 'image') return out('image', 'Image generation requested.', { prompt });
   if (f === 'tts') return out('tts', 'Text-to-speech requested.', { prompt: prompt.replace(TTS_CMD, '').trim() });
   if (f === 'text') return out(hasImage ? 'vision' : 'text', hasImage ? 'You attached a picture, so I used vision.' : 'Chat requested.', { prompt });
+  if (!attachments.length && WANT_IMAGE.test(String(text).trim()) && !cmd) return out('image', 'That sounds like an image request.', { prompt: String(text).trim() });
 
   if (hasImage) {
     if (VIDEO_NOUN.test(t) && (CREATE.test(t) || ANIMATE.test(t)) || ANIMATE.test(t)) return out('video', 'You attached a picture and asked for a video.', { prompt: t });
