@@ -24,7 +24,7 @@ export function friendly(err, { engineLabel = 'This AI engine', admin = false } 
     UPSTREAM: `${engineLabel} had a problem on the provider side${admin && err?.status ? ` (HTTP ${err.status}${err.reason ? `: ${err.reason}` : ''})` : ''}. Please try again.`,
     MODEL_NOT_FOUND: admin ? `${engineLabel}: the selected model wasn't found on the provider. Pick another in the admin dashboard.` : `${engineLabel} is unavailable right now.`,
     PAID_BLOCKED: `${engineLabel} would need a paid plan, and CHEX is in free-only mode, so it was not used.`,
-    BAD_INPUT: err?.message || 'That request could not be processed.',
+    BAD_INPUT: `${err?.message || 'That request could not be processed.'}${admin && err?.status ? ` (HTTP ${err.status}${err.reason ? `: ${err.reason}` : ''})` : ''}`,
   };
   return m[code] || `${engineLabel} could not complete that. Please try again.`;
 }

@@ -11,7 +11,7 @@ const fromHttp = (status, errors = []) => {
   if (status === 402 || /neuron|daily.*(limit|allocation)|quota|exceeded your/i.test(msg)) return new AiError('QUOTA', 'quota', { status });
   if (status === 429 || /\b3040\b|capacity|rate.?limit|too many/i.test(msg)) return new AiError('RATE_LIMIT', 'rate limit', { status });
   if (status === 404 || /no such model|model.*not found/i.test(msg)) return new AiError('MODEL_NOT_FOUND', 'model not found', { status });
-  if (status === 400) return new AiError('BAD_INPUT', 'The AI engine rejected that input.', { status });
+  if (status === 400) return new AiError('BAD_INPUT', 'The AI engine rejected that input.', { status, reason: msg.trim().slice(0, 200) });
   return new AiError('UPSTREAM', `upstream ${status}`, { status });
 };
 
