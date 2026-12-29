@@ -5,6 +5,7 @@ import { ITEMS, build, chime } from './ArSurvival.jsx';
 import { START, applyCollect, spendMedkit, finishHeal, spendScan, regen } from './arRules.js';
 import { MATCH, zoneRadius, hit, inArena } from './arenaRules.js';
 import { api } from '../api.js';
+import { fxLevel } from '../games/fx/quality.js';
 
 const OUTFITS = { Violet: 0x8b5cf6, Coral: 0xff6b6b, Teal: 0x14b8a6, Gold: 0xf4b400 };
 const LOOK = { body: ['Female', 'Male'], outfit: Object.keys(OUTFITS), hair: ['Short', 'Long', 'Cap'], glasses: ['No', 'Yes'], pet: ['Fox', 'Cat', 'Owl', 'Robot'] };
@@ -14,21 +15,23 @@ const savedLook = () => {
   try { return { ...d, ...JSON.parse(localStorage.getItem('chex_arena_look')) }; } catch { return d; }
 };
 
-function makeWorld(THREE, look) {
+function makeWorld(THREE, look, kit, maps, rich) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b1440);
   scene.fog = new THREE.Fog(0x1b1440, 25, 60);
   const mats = new Map();
-  const mat = (c) => mats.get(c) || mats.set(c, new THREE.MeshLambertMaterial({ color: c })).get(c);
+  const mat = (c) => mats.get(c) || mats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: .55, metalness: .2 })).get(c);
   const mesh = (parent, geo, c, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat(c)); m.position.set(x, y, z); parent.add(m); return m; };
   const box = (p, w, h, d, c, x, y, z) => mesh(p, new THREE.BoxGeometry(w, h, d), c, x, y, z);
   const ball = (p, r, c, x, y, z) => mesh(p, new THREE.SphereGeometry(r, 16, 12), c, x, y, z);
   scene.add(new THREE.HemisphereLight(0xdfe4ff, 0x302050, 2.4));
-  box(scene, 50, .2, 50, 0x3b2f6b, 0, -.1, 0);
-  for (let i = 0; i < 26; i++) { // towers and crystals around the training grounds
-    const a = i * 2.4, r = 9 + (i % 5) * 3, h = 1 + (i % 4);
-    box(scene, 1.4, h, 1.4, [0x5b46a8, 0x2e8b8b, 0x7a3f9d][i % 3], Math.cos(a) * r, h / 2, Math.sin(a) * r);
-  }
+  const time = { value: 0 };
+  scene.add(kit.reflectiveFloor(maps, { size: 50, resolution: rich ? 512 : 0, color: 0x3b2f6b }));
+  // instanced towers around the training grounds, with glowing crystals between them
+  scene.add(kit.instancedRing(new THREE.BoxGeometry(1, 1, 1), kit.pbrMaterial(maps, 0x8a72e0), { count: 90, inner: 11, outer: 24, minH: 1, maxH: 5, width: 1 }));
+  const glow = new THREE.MeshStandardMaterial({ color: 0x103a44, emissive: 0x2af5d0, emissiveIntensity: 2.4 });
+  scene.add(kit.instancedRing(new THREE.OctahedronGeometry(.5), glow, { count: 36, inner: 10, outer: 22, minH: .6, maxH: 2, width: .35, seed: 31 }));
+  if (rich) scene.add(kit.lightShafts(0x8a5cff, [[-9, -10, -.15], [0, -14, 0], [9, -10, .15]], time));
   // hero
   const hero = new THREE.Group(), suit = OUTFITS[look.outfit], skin = 0xc98e6a, wide = look.body === 'Male' ? .56 : .46;
   box(hero, wide, .6, .3, suit, 0, 1.05, 0);
@@ -48,7 +51,7 @@ function makeWorld(THREE, look) {
   const drones = [0, 1, 2].map((i) => { const g = new THREE.Group(); ball(g, .35, 0xff3b6b, 0, 0, 0); box(g, 1, .06, .12, 0xffffff, 0, 0, 0); g.position.set(Math.cos(i * 2.1) * 14, 1, Math.sin(i * 2.1) * 14); scene.add(g); return g; });
   const zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }));
   zone.position.y = 1.5; scene.add(zone);
-  return { scene, hero, legs, arms, pet, drones, zone };
+  return { scene, hero, legs, arms, pet, drones, zone, time };
 }
 
 export default function Arena({ onClose }) {
@@ -66,15 +69,18 @@ export default function Arena({ onClose }) {
     const run = api.arStart('arena').then((r) => r.runId).catch(() => null);
     const counts = {};
     const audio = window.AudioContext ? new AudioContext() : null;
-    import('three').then((THREE) => {
+    Promise.all([import('three'), import('../games/fx/kit.js')]).then(([THREE, kit]) => {
       if (off) return;
       let renderer;
       try { renderer = new THREE.WebGLRenderer({ antialias: false }); } catch { setEnd({ title: '3D graphics are not available on this device.' }); setPhase('end'); return; }
       renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
       host.current.appendChild(renderer.domElement);
-      const W = makeWorld(THREE, look), { scene, hero, pet } = W;
+      const level = fxLevel(), rich = level !== 'off', maps = kit.pbrTextures();
+      const W = makeWorld(THREE, look, kit, maps, rich), { scene, hero, pet } = W;
       const camera = new THREE.PerspectiveCamera(60, 1, .1, 80), cache = new Map(), items = [];
-      const resize = () => { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+      const env = kit.addEnvironment(renderer, scene);
+      const pipe = rich ? kit.createPipeline(renderer, scene, camera, { strength: level === 'ultra' ? .75 : .55 }) : null;
+      const resize = () => { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h); pipe?.setSize(w, h, renderer.getPixelRatio()); camera.aspect = w / h; camera.updateProjectionMatrix(); };
       resize();
       const key = (e) => { G.keys[e.code] = e.type === 'keydown'; if (e.code === 'Space') { e.preventDefault(); if (e.type === 'keydown') G.doJump(); } };
       const hide = () => { if (document.hidden) G.paused = true; };
@@ -134,7 +140,8 @@ export default function Arena({ onClose }) {
           }
         }
         camera.position.set(hero.position.x, 5.5, hero.position.z + 7); camera.lookAt(hero.position.x, 1, hero.position.z);
-        renderer.render(scene, camera);
+        W.time.value = G.t;
+        if (pipe) pipe.render(); else renderer.render(scene, camera);
         if (now - hudAt > 200) {
           hudAt = now;
           setHud({ ...G.s, left: Math.ceil(MATCH - G.t), paused: G.paused, heal: G.heal > 0, cool: G.cool, outside: Math.hypot(hero.position.x, hero.position.z) > zoneRadius(G.t) });
@@ -144,8 +151,8 @@ export default function Arena({ onClose }) {
       raf = requestAnimationFrame(loop);
       cleanup = () => {
         window.removeEventListener('resize', resize); window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); document.removeEventListener('visibilitychange', hide);
-        scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-        renderer.dispose(); renderer.domElement.remove();
+        pipe?.dispose(); kit.disposeScene(scene); env.dispose(); Object.values(maps).forEach((t) => t.dispose());
+        renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
       };
     });
     return () => { off = true; cancelAnimationFrame(raf); cleanup(); audio?.close(); };

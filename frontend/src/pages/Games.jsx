@@ -212,6 +212,7 @@ function LocalGameView({ game, players, onExit }) {
   const C = game.Component;
   return (
     <div className="gx-fullscreen">
+      <GameStage category={game.category} />
       <button className="btn-ghost" style={{ marginBottom: 16 }} onClick={onExit}>← Back to Game Store</button>
       <div className="glass-card gm-frame">
         <div className="gm-head">
@@ -329,6 +330,7 @@ function RoomView({ room: initialRoom, onLeave }) {
 
   return (
     <div className={playing ? 'gx-fullscreen' : undefined}>
+      {playing && <GameStage category={GAME_META[room.gameId]?.category} />}
       {iWon && <WinCelebration key={room.id} />}
       <button className="btn-ghost" style={{ marginBottom: 16 }} onClick={leave}>← Leave game</button>
       <div className="glass-card" style={{ padding: 24, textAlign: 'center' }}>

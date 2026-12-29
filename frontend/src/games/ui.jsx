@@ -1,6 +1,9 @@
 // Shared building blocks for the built-in games.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import WinCelebration from '../components/WinCelebration.jsx';
+import { attachCanvasFx } from './fx/canvasFx.js';
+import { watchFxLevel } from './fx/quality.js';
+import './fx/fx.css';
 import { createFrameGate } from '../perf/perfProfile.js';
 
 // All game randomness goes through rand() so a Score Duel can seed it: both players then get
@@ -125,6 +128,11 @@ export function Overlay({ title, sub, actions }) {
 
 // Canvas with a fixed logical size that scales to the container.
 export function GameCanvas({ w, h, canvasRef, onPointerDown, onPointerMove, onPointerUp, label }) {
+  useEffect(() => {
+    let stop = attachCanvasFx(canvasRef?.current);
+    const unwatch = watchFxLevel(() => { stop(); stop = attachCanvasFx(canvasRef?.current); });
+    return () => { unwatch(); stop(); };
+  }, [canvasRef]);
   return (
     <canvas ref={canvasRef} width={w} height={h} className="gm-canvas" role="img" aria-label={label}
       style={{ aspectRatio: `${w} / ${h}`, maxWidth: w, '--ar': w / h }}

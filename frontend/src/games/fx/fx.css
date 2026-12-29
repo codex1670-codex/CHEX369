@@ -1,0 +1,14 @@
+/* 3D stage sits above the screen's own background and below every control */
+.gx-fullscreen { position: relative; }
+.gx-stage3d { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.gx-stage3d > canvas { width: 100%; height: 100%; display: block; }
+:root:root:root:root:root:root .gx-fullscreen.gx-fx-on::before,
+:root:root:root:root:root:root .gx-fullscreen.gx-fx-on::after { display: none; }
+/* let the arena show through the game panel (no backdrop blur: it is expensive over live 3D) */
+:root:root:root:root:root:root .gx-fullscreen.gx-fx-on .gm-frame { background: color-mix(in srgb, var(--bg-1, #15103a) 32%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gm-stage { position: relative; }
+.gx-canvasfx { position: absolute; pointer-events: none; border-radius: 15px; }
+/* glow for boards and cards that are not drawn on a canvas */
+.gx-fx-on .gm-card:not(.back) { box-shadow: 0 6px 14px rgba(0,0,0,.4), 0 0 12px rgba(150,120,255,.35); }
+.gx-fx-on .gm-card.hl { box-shadow: 0 0 0 2px #ffd23d, 0 0 20px #ffb21f; }
+.gx-fx-on :is(.gm-grid, .gm-db, .gm-rv) { filter: saturate(1.15) contrast(1.05) drop-shadow(0 0 14px rgba(130,100,255,.4)); }
