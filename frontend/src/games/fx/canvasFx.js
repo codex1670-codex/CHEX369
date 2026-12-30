@@ -1,4 +1,4 @@
-// Lays the 3D voxel view exactly over a 2D game canvas. Input still goes to the canvas underneath.
+// Lays the 3D view exactly over a 2D game canvas. Input still goes to the canvas underneath.
 export function attachCanvasFx(source) {
   const parent = source?.parentElement;
   if (!parent || !window.WebGLRenderingContext) return () => {};
@@ -15,8 +15,8 @@ export function attachCanvasFx(source) {
   });
   const ro = new ResizeObserver(place); ro.observe(source); ro.observe(parent); place();
   let stop = null, gone = false;
-  import('./voxel3d.js')
-    .then((m) => { if (!gone) stop = m.startVoxel3D(out, source); })
+  import('./shapes3d.js')
+    .then((m) => { if (!gone) stop = m.startShapes3D(out, source); })
     .catch((e) => { console.warn('3D view unavailable', e); out.remove(); });
   return () => { gone = true; ro.disconnect(); stop?.(); out.remove(); };
 }

@@ -36,3 +36,4 @@
 .gx-fullscreen :is(.gm-table, .gm-db) { filter: saturate(1.15) contrast(1.05); }
 .gx-fullscreen .gm-lane-track { box-shadow: inset 0 8px 14px rgba(0,0,0,.6), 0 2px 0 rgba(255,255,255,.3); }
 :root:root:root:root:root:root:root:root .gx-fullscreen .gm-btn.primary { background: linear-gradient(135deg,#6b4dff,#ff5c93); color: #fff; }
+.gx-labels > span { position: absolute; transform: translateX(-50%); white-space: nowrap; color: #fff; font-weight: 700; line-height: 1; text-shadow: 0 2px 8px #000; }
