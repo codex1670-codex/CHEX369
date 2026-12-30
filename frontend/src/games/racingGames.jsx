@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameCanvas, HoldBtn, Overlay, Stat, StatBar, canvasPoint, clamp, rnd, rr, useBest, useKeys, useLoop, rand } from './ui.jsx';
+import Circuit3D from './fx/Circuit3D.jsx';
 
 /* ───────────────────────── Traffic Dodge ───────────────────────── */
 const TD = { w: 300, h: 480, lanes: 3, carW: 42, carH: 70 };
@@ -179,6 +180,7 @@ export function CircuitRace({ players = 1, net }) {
       </StatBar>
       <div className="gm-stage">
         <GameCanvas w={CR.w} h={CR.h} canvasRef={cv} label="Circuit race track" />
+        <Circuit3D stateRef={st} track={CR} follow={net ? net.slot : players === 1 ? 0 : -1} />
         {ui.cd > 0 && !ui.over && <div className="gm-countdown">{ui.cd}</div>}
         {!net && ui.over !== null && <Overlay title={players === 2 ? `${names[ui.over]} wins! 🏁` : (ui.over === 0 ? 'You win! 🏁' : 'CPU wins')} sub={`${ui.time.toFixed(2)} seconds`} actions={<button type="button" className="gm-btn primary" onClick={restart}>Race again</button>} />}
       </div>

@@ -12,3 +12,14 @@
 .gx-fx-on .gm-card:not(.back) { box-shadow: 0 6px 14px rgba(0,0,0,.4), 0 0 12px rgba(150,120,255,.35); }
 .gx-fx-on .gm-card.hl { box-shadow: 0 0 0 2px #ffd23d, 0 0 20px #ffb21f; }
 .gx-fx-on :is(.gm-grid, .gm-db, .gm-rv) { filter: saturate(1.15) contrast(1.05) drop-shadow(0 0 14px rgba(130,100,255,.4)); }
+/* Circuit Race 3D view */
+.gx-race3d { position: absolute; inset: 0; display: none; border-radius: 18px; overflow: hidden; z-index: 1; pointer-events: none; }
+.gx-race3d.on { display: block; }
+.gx-race3d > canvas { width: 100%; height: 100%; display: block; }
+.gm-stage > :is(.gm-countdown, .gm-overlay) { z-index: 2; }
+/* the game screen is always dark, so its text must be light in every theme */
+:root:root:root:root:root:root .gx-fullscreen { --text-hi: #ffffff; --text-mid: #d5d2f5; --text-low: #b4b0e0; color: #fff; }
+:root:root:root:root:root:root .gx-fullscreen :is(.gm-title, .gm-sub, .gm-hint, .gm-stat span, .btn-ghost, .gm-btn) { color: var(--text-hi); }
+:root:root:root:root:root:root:root .gx-fullscreen { background: radial-gradient(120% 80% at 50% 0%, #2c2370, #0c0a2a 70%); }
+:root:root:root:root:root:root:root .gx-fullscreen :is(.gm-frame, .gm-head, .gm-stat, .gm-btn, .btn-ghost) { background: rgba(32, 28, 82, .66); border-color: rgba(255, 255, 255, .18); }
+:root:root:root:root:root:root:root .gx-fullscreen .gm-stat b { color: #ffd77a; }
