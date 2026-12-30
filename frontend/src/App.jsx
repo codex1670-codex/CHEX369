@@ -80,7 +80,7 @@ const NAV = [
 ];
 // Everything else, one tap away in the launcher grid (＋ on desktop, ⋯ on phones).
 // Line icon for each launcher tile (same family as the Orbit quick-action orbs).
-const MENU_ICON = { ai: 'codex', feed: 'home', search: 'search', reels: 'reels', messages: 'chat', notifications: 'bell', games: 'games', profile: 'profile', mylife: 'lock', learn: 'learn', sim3d: 'cube', snap: 'camera', gallery: 'gallery', stickies: 'note', admin: 'shield', coins: 'coinline', settings: 'gear' };
+const MENU_ICON = { ai: 'codex', feed: 'home', search: 'search', reels: 'reels', messages: 'chat', notifications: 'bell', games: 'games', profile: 'profile', mylife: 'lock', learn: 'learn', sim3d: 'cube', home: 'verse', snap: 'camera', gallery: 'gallery', stickies: 'note', admin: 'shield', coins: 'coinline', settings: 'gear' };
 const MORE = [
   { key: 'ai', label: 'CHEX AI', short: 'CHEX AI', icon: '✨', action: 'ai' },
   { key: 'snap', label: 'CHEX Snap', short: 'Snap', icon: '📸' },
@@ -88,7 +88,7 @@ const MORE = [
   { key: 'mylife', label: 'DuoSync', short: 'DuoSync', icon: '🔗' },
   { key: 'learn', label: 'CHEX learn', short: 'Learn', icon: '🌍' },
   { key: 'sim3d', label: 'CHEX Simulation', short: '3D', icon: '🧊' },
-  { key: 'home', label: 'CHEX Home', short: 'Home', icon: '🏠' },
+  { key: 'home', label: 'CHEXVERSE', short: 'CHEXVERSE', icon: '🏠' },
   { key: 'stickies', label: 'Sticky notes', short: 'Notes', icon: '📌' },
   { key: 'admin', label: 'Admin', short: 'Admin', icon: '🛡️', adminOnly: true },
   { key: 'coins', label: 'CHEX Coins', short: 'Coins', icon: '🪙' },
@@ -486,7 +486,7 @@ export default function App() {
         {route === 'learn' && <Suspense fallback={<Skeleton label="Loading Learn" />}><LearnPage onBack={() => navigate('feed')} onOpenProfile={(u) => navigate('profile', u)} /></Suspense>}
         {route === 'gallery' && <Suspense fallback={<Skeleton label="Loading CHEX Gallery" />}><Gallery onBack={() => navigate('feed')} onOpenCamera={() => navigate('snap')} /></Suspense>}
         {route === 'snap' && <Suspense fallback={<Skeleton label="Loading CHEX Snap" />}><Snap onBack={() => navigate('feed')} /></Suspense>}
-        {route === 'home' && <Suspense fallback={<Skeleton label="Loading CHEX Home" />}><ChexHome onBack={() => navigate('feed')} /></Suspense>}
+        {route === 'home' && <Suspense fallback={<Skeleton label="Loading CHEXVERSE" />}><ChexHome onBack={() => navigate('feed')} /></Suspense>}
         {route === 'sim3d' && <Suspense fallback={<Skeleton label="Loading CHEX Simulation" />}><Sim3D onBack={() => navigate('feed')} onPosted={() => navigate('feed')} /></Suspense>}
         {route === 'admin' && user.isAdmin && <Admin onBack={() => navigate('feed')} onOpenProfile={(u) => navigate('profile', u)} />}
         {route === 'coins' && <CoinStore onBack={() => navigate('settings')} onOpenSettings={() => navigate('settings')} onOpenStudio={() => navigate('sim3d')} />}
