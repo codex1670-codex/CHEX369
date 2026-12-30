@@ -40,6 +40,7 @@ import appRoutes from './routes/apps.js';
 import callRoutes from './routes/calls.js';
 import duosyncRoutes from './routes/duosync.js';
 import arRoutes, { initArRooms } from './routes/ar.js';
+import homeRoutes from './routes/home.js';
 import scan3dRoutes from './routes/scan3d.js';
 import { duosyncGate } from './middleware/duosyncGate.js';
 import { installRealtimeMirror, notePresence, viewerSocketOpened, viewerSocketClosed } from './duosync.js';
@@ -156,6 +157,7 @@ app.use('/api/apps', apiLimiter, appRoutes);
 app.use('/api/calls', apiLimiter, callRoutes);
 app.use('/api/duosync', apiLimiter, duosyncRoutes);   // DuoSync: link two accounts (both consent), view-only chats, live activity
 app.use('/api/ar', apiLimiter, arRoutes);
+app.use('/api/home', apiLimiter, homeRoutes);
 app.use('/api/scan3d', apiLimiter, scan3dRoutes);   // CHEX Simulation: 3D Scanning Studio (private projects, jobs)
 const codexLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many Codex requests. Please slow down.' } } });

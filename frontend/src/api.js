@@ -211,6 +211,7 @@ export const MAX_CHAT_MEDIA_BYTES = 500 * 1024 * 1024;
 const withClock = (context) => ({ ...(context || {}), clientTz: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
 export const api = {
+  home: (path, method = 'GET', body) => request(`/home${path}`, { method, body }),
   arLobby: () => request('/ar/lobby'),
   arSeason: () => request('/ar/season'),
   arAdmin: () => request('/ar/admin'),

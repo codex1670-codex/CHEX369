@@ -19,6 +19,7 @@ const DuoSync = lazy(() => import('./pages/DuoSync.jsx'));   // link with a part
 const Snap = lazy(() => import('./pages/Snap.jsx'));   // CHEX Snap: advanced camera + filters, loaded only when opened
 const Gallery = lazy(() => import('./pages/Gallery.jsx'));   // CHEX Gallery: photos & videos taken with the camera
 const Sim3D = lazy(() => import('./pages/Sim3D.jsx'));   // CHEX Simulation (3D objects): three.js loads only when opened
+const ChexHome = lazy(() => import('./pages/ChexHome.jsx'));
 const LearnPage = lazy(() => import('./pages/LearnPage.jsx'));   // CHEX learn: loaded only when opened
 import StickyAlerts from './components/StickyAlerts.jsx';
 import AlarmRinger from './components/AlarmRinger.jsx';
@@ -87,6 +88,7 @@ const MORE = [
   { key: 'mylife', label: 'DuoSync', short: 'DuoSync', icon: '🔗' },
   { key: 'learn', label: 'CHEX learn', short: 'Learn', icon: '🌍' },
   { key: 'sim3d', label: 'CHEX Simulation', short: '3D', icon: '🧊' },
+  { key: 'home', label: 'CHEX Home', short: 'Home', icon: '🏠' },
   { key: 'stickies', label: 'Sticky notes', short: 'Notes', icon: '📌' },
   { key: 'admin', label: 'Admin', short: 'Admin', icon: '🛡️', adminOnly: true },
   { key: 'coins', label: 'CHEX Coins', short: 'Coins', icon: '🪙' },
@@ -203,7 +205,7 @@ export default function App() {
       return;
     }
     const target = params.get('open');
-    if (target && (target === 'stickies' || target === 'mylife' || target === 'learn' || target === 'sim3d' || target === 'snap' || target === 'gallery' || NAV.some(n => n.key === target))) {
+    if (target && (target === 'stickies' || target === 'mylife' || target === 'learn' || target === 'home' || target === 'sim3d' || target === 'snap' || target === 'gallery' || NAV.some(n => n.key === target))) {
       setRoute(target);
       setCodexContext({ screen: target });
       window.history.replaceState(null, '', window.location.pathname);
@@ -484,6 +486,7 @@ export default function App() {
         {route === 'learn' && <Suspense fallback={<Skeleton label="Loading Learn" />}><LearnPage onBack={() => navigate('feed')} onOpenProfile={(u) => navigate('profile', u)} /></Suspense>}
         {route === 'gallery' && <Suspense fallback={<Skeleton label="Loading CHEX Gallery" />}><Gallery onBack={() => navigate('feed')} onOpenCamera={() => navigate('snap')} /></Suspense>}
         {route === 'snap' && <Suspense fallback={<Skeleton label="Loading CHEX Snap" />}><Snap onBack={() => navigate('feed')} /></Suspense>}
+        {route === 'home' && <Suspense fallback={<Skeleton label="Loading CHEX Home" />}><ChexHome onBack={() => navigate('feed')} /></Suspense>}
         {route === 'sim3d' && <Suspense fallback={<Skeleton label="Loading CHEX Simulation" />}><Sim3D onBack={() => navigate('feed')} onPosted={() => navigate('feed')} /></Suspense>}
         {route === 'admin' && user.isAdmin && <Admin onBack={() => navigate('feed')} onOpenProfile={(u) => navigate('profile', u)} />}
         {route === 'coins' && <CoinStore onBack={() => navigate('settings')} onOpenSettings={() => navigate('settings')} onOpenStudio={() => navigate('sim3d')} />}
