@@ -57,7 +57,7 @@ export function startStage(host, category, level) {
     raf = requestAnimationFrame(loop);
     const dt = gate(t);
     if (!dt || document.hidden) return;
-    time.value += Math.min(dt, 0.1);
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) time.value += Math.min(dt, 0.1);
     camera.position.set(Math.sin(time.value * 0.08) * 2.5, 3.2, 10);
     camera.lookAt(0, 1.8, -3);
     shards.position.y = 0.3 + Math.sin(time.value * 0.7) * 0.25;

@@ -2,7 +2,6 @@
 export function fxLevel() {
   const root = document.documentElement;
   if (root.getAttribute('data-3d') === 'off') return 'off';
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 'off';
   const perf = root.getAttribute('data-perf');
   if (perf === 'lite') return 'off';
   return perf === 'ultra' ? 'ultra' : 'balanced';
