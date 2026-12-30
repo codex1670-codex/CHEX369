@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { connectSocket } from '../socket.js';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import WinCelebration from '../components/WinCelebration.jsx';
+import GameStage from '../games/fx/GameStage.jsx';
 import GameHub from './GameHub.jsx';
 import { DotsBoxesBoard, RpsBoard, PigDiceBoard, MemoryBoard, TriviaBoard, WarBoard, HiLoBoard, SimonBoard, TodBoard, EightsBoard } from '../games/onlineBoards.jsx';
 

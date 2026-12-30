@@ -1,9 +1,0 @@
-diff a/frontend/src/pages/Games.jsx b/frontend/src/pages/Games.jsx	(rejected hunks)
-@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext.jsx';
- import { connectSocket } from '../socket.js';
- import ErrorBoundary from '../components/ErrorBoundary.jsx';
- import WinCelebration from '../components/WinCelebration.jsx';
-+import GameStage from '../games/fx/GameStage.jsx';
- const ArSurvival = lazy(() => import('./ArSurvival.jsx'));
- const Arena = lazy(() => import('./Arena.jsx'));
- const Squad = lazy(() => import('./Squad.jsx'));
