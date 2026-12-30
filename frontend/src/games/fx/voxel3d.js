@@ -1,7 +1,7 @@
 // Turns any 2D game canvas into a live 3D board: one instanced PBR block per sampled pixel.
 // The most common colour is the floor; everything else stands up and glows. Game logic is untouched.
 import * as THREE from 'three';
-import { pbrTextures, pbrMaterial, addEnvironment, lightShafts, createPipeline, disposeScene } from './kit.js';
+import { pbrTextures, pbrMaterial, addEnvironment, reflectiveFloor, lightShafts, createPipeline, disposeScene } from './kit.js';
 import { fxLevel } from './quality.js';
 import { createFrameGate } from '../../perf/perfProfile.js';
 
@@ -28,6 +28,11 @@ export function startVoxel3D(host, source) {
   const blocks = new THREE.InstancedMesh(geo, mat, n);
   blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(blocks);
+  // wet-metal floor: pieces are mirrored in it
+  const floorPlane = reflectiveFloor(maps, { size: 16, resolution: fancy ? (ultra ? 768 : 512) : 0, opacity: 0.6 });
+  floorPlane.rotation.x = Math.PI / 2; floorPlane.scale.setScalar(Math.max(cols, rows) / 12);
+  scene.add(floorPlane);
+  const floorSkin = floorPlane.children[floorPlane.children.length - 1].material;
   const time = { value: 0 };
   if (fancy) {
     const shafts = lightShafts(0x9a7bff, [[-6, 0, -0.5], [6, 0, 0.5]], time);
@@ -64,13 +69,15 @@ export function startVoxel3D(host, source) {
       if (++counts[k] > counts[floor]) floor = k;
     }
     const fr = (floor >> 8) * 16 + 8, fg = ((floor >> 4) & 15) * 16 + 8, fb = (floor & 15) * 16 + 8;
+    floorSkin.color.setRGB(fr / 255, fg / 255, fb / 255, THREE.SRGBColorSpace);
     for (let i = 0; i < n; i++) {
       const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
       const diff = Math.min(1, (Math.abs(r - fr) + Math.abs(g - fg) + Math.abs(b - fb)) / 260);
-      const target = diff < 0.12 ? 0.5 : 1.5 + diff * 11;
+      const target = diff < 0.12 ? 0 : 1.5 + diff * 11;
       heights[i] += (target - heights[i]) * Math.min(1, dt * 18); // smooth rise and fall
       o.position.set((i % cols) - cols / 2 + 0.5, rows / 2 - Math.floor(i / cols) - 0.5, 0);
-      o.scale.set(1, 1, heights[i]); o.updateMatrix();
+      const show = heights[i] > 0.2 ? 1 : 0; // floor cells are hidden so the mirror shows
+      o.scale.set(show, show, heights[i] + 0.01); o.updateMatrix();
       blocks.setMatrixAt(i, o.matrix);
       color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
       if (diff < 0.12) color.multiplyScalar(0.45); // darker floor

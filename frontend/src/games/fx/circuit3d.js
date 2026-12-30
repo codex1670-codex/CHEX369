@@ -1,5 +1,6 @@
 // Circuit Race drawn in real 3D. It only reads the game state, so rules and controls are unchanged.
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { pbrTextures, pbrMaterial, addEnvironment, instancedRing, lightShafts, createPipeline, disposeScene } from './kit.js';
 import { fxLevel } from './quality.js';
 import { createFrameGate } from '../../perf/perfProfile.js';
@@ -30,6 +31,11 @@ export function startCircuit3D(host, stateRef, CR, follow) {
   shape.holes.push(oval(CR.inner, new THREE.Path()));
   const road = add(new THREE.ShapeGeometry(shape, 96), pbrMaterial(maps, 0x35324a, { metalness: 0.2 }), 0.01);
   road.rotation.x = Math.PI / 2; road.material.side = THREE.DoubleSide;
+  if (level !== 'off') { // rain-slick road: a mirror just under a see-through asphalt layer
+    const mirror = new Reflector(new THREE.ShapeGeometry(shape, 96), { textureWidth: 512, textureHeight: 512, color: 0x777799 });
+    mirror.rotation.x = -Math.PI / 2; mirror.position.y = 0.004; scene.add(mirror);
+    Object.assign(road.material, { transparent: true, opacity: 0.7 });
+  }
 
   // instanced kerbs and glowing posts along both edges
   const o = new THREE.Object3D(), c = new THREE.Color();
