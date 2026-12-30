@@ -1,0 +1,23 @@
+.rc { position: fixed; inset: 0; z-index: 9999; background: #120c24; color: #fff; font: italic 700 16px system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+.rc-view { position: absolute; inset: 0; }
+.rc-top, .rc-time, .rc-speed, .rc-btn, .rc-exit, .rc-mid, .rc-nitro { position: absolute; }
+.rc-top { top: max(8px, env(safe-area-inset-top)); left: 8px; }
+.rc-top > div, .rc-time { background: rgba(10, 8, 30, .7); border-radius: 8px; padding: 4px 12px; margin-bottom: 4px; }
+.rc-top b { color: #ffd21f; font-size: 28px; }
+.rc-top ol { margin: 0; padding: 0; list-style-position: inside; font-size: 12px; }
+.rc-top li { background: rgba(10, 8, 30, .6); padding: 1px 10px; margin-top: 2px; border-radius: 4px; }
+.rc-top li.me { background: #1677ff; }
+.rc-time { top: max(8px, env(safe-area-inset-top)); right: 8px; font-size: 24px; text-align: right; }
+.rc-time small { display: block; font-size: 10px; opacity: .7; }
+.rc-speed { right: 10px; bottom: 12px; width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(from 225deg, #2fe3ff calc(var(--p) * 270deg), rgba(255,255,255,.15) 0 270deg, transparent 0); }
+.rc-speed > div { width: 90px; height: 90px; border-radius: 50%; background: #100c28; display: grid; place-content: center; text-align: center; }
+.rc-speed b { font-size: 32px; }
+.rc-btn { bottom: 20px; width: 72px; height: 72px; border-radius: 50%; border: 3px solid rgba(255,255,255,.5); background: rgba(10, 8, 30, .5); color: #fff; font-size: 40px; touch-action: none; }
+.rc-left { left: 14px; } .rc-right { left: 100px; }
+.rc-boost { right: 134px; border-color: #2fe3ff; box-shadow: 0 0 18px #2fe3ff; font-size: 28px; }
+.rc-nitro { right: 134px; bottom: 10px; height: 5px; background: #2fe3ff; border-radius: 3px; }
+.rc-exit { top: 76px; right: 8px; background: rgba(10, 8, 30, .7); color: #fff; border: 0; border-radius: 8px; padding: 6px 14px; }
+.rc-mid { top: 38%; left: 0; right: 0; text-align: center; font-size: 48px; text-shadow: 0 3px 14px #000; }
+.rc-mid button { display: block; margin: 10px auto; font-size: 18px; padding: 10px 24px; border-radius: 12px; border: 0; }
+@media (max-height: 520px), (max-width: 520px) { .rc-top ol li:nth-child(n+5):not(.me) { display: none; } .rc-boost, .rc-nitro { right: 130px; } }
+@media (max-width: 420px) { .rc-boost { bottom: 138px; right: 30px; } .rc-nitro { bottom: 128px; right: 30px; } }

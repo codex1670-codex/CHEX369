@@ -13,6 +13,7 @@ import { DotsBoxesBoard, RpsBoard, PigDiceBoard, MemoryBoard, TriviaBoard, WarBo
 const live = (name) => lazy(() => import('../games/onlineLive.jsx').then((m) => ({ default: m[name] })));
 const PongLive = live('PongLive'), DragLive = live('DragLive'), LaunchLive = live('LaunchLive'), CircuitLive = live('CircuitLive');
 const DuelBoard = lazy(() => import('../games/DuelBoard.jsx'));
+const Racing3D = lazy(() => import('../racing/Racing3D.tsx'));
 import { LOCAL_GAMES, STORE_GAMES, STORE_CATEGORIES, CATEGORY_ICON } from '../games/catalog.js';
 
 const TABS = ['discover', '2players', 'friends', 'mine', 'tournaments'];
@@ -479,6 +480,7 @@ function TournamentView({ tournament: initial, onBack, myId }) {
 }
 
 export default function Games({ initialTab, onConsumeInitialTab, initialJoinCode, onConsumeJoinCode }) {
+  const [racing, setRacing] = useState(false);
   const { user } = useAuth();
   const [tab, setTab] = useState(initialTab && TABS.includes(initialTab) ? initialTab : 'discover');
   const [games, setGames] = useState(null);
@@ -604,6 +606,8 @@ export default function Games({ initialTab, onConsumeInitialTab, initialJoinCode
           {loadError && <div className="error-banner" style={{ marginBottom: 12 }}>{loadError}</div>}
 
           {games?.length === 0 && <div className="empty-state" style={{ padding: 16, marginBottom: 8 }}>Online rooms are unavailable right now. Offline play (vs CPU or same device) still works.</div>}
+          <button type="button" className="btn-primary" style={{ marginBottom: 10 }} onClick={() => setRacing(true)}>🏎️ CHEX Racing 3D</button>
+          {racing && <Suspense fallback={null}><Racing3D onClose={() => setRacing(false)} /></Suspense>}
           {renderStore(STORE_GAMES)}
         </>
       )}
